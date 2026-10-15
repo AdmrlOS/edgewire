@@ -92,6 +92,7 @@ type ICEPath struct {
 	connOnce  sync.Once
 	closed    chan struct{}
 	closeOnce sync.Once
+	stopOnce  sync.Once   // ICE teardown must not block packet-path handover
 	stopped   atomic.Bool // set before this package closes the agent itself
 	events    chan Event
 	info      atomic.Value // Info
@@ -795,6 +796,12 @@ func (p *ICEPath) SetWriteDeadline(time.Time) error { return nil }
 // Agent exposes the pion agent for tests and diagnostics.
 func (p *ICEPath) Agent() *ice.Agent { return p.agent }
 
-// StopICE closes the agent but keeps the signalling pump running so NATS
-// packet frames still arrive. Close stops everything.
-func (p *ICEPath) StopICE() { p.stopped.Store(true); _ = p.agent.Close() }
+// StopICE retires ICE without waiting for gathering teardown and keeps the
+// signalling pump running for packet frames. Pion's Close
+// waits for pending TURN TCP connects, which can outlive the device's accept
+// deadline. The packet relay and signalling pump must be usable immediately;
+// Close still joins agent teardown when the whole session ends.
+func (p *ICEPath) StopICE() {
+	p.stopped.Store(true)
+	p.stopOnce.Do(func() { go func() { _ = p.agent.Close() }() })
+}
