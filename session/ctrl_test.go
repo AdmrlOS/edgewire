@@ -3,6 +3,7 @@ package session
 import (
 	"context"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -47,41 +48,64 @@ func TestRevokeNotDelayedByStalledControlWriter(t *testing.T) {
 }
 
 func TestCtrlLimiterWindow(t *testing.T) {
-	var l ctrlLimiter
-	now := time.Unix(1000, 0)
-	ok := 0
-	for i := 0; i < 500; i++ {
-		if l.allow(now) {
-			ok++
+	synctest.Test(t, func(t *testing.T) {
+		var l ctrlLimiter
+		for window := 0; window < 3; window++ {
+			for i := 0; i < 1000; i++ {
+				if got, want := l.allow(time.Now()), i < maxCtrlPerSec; got != want {
+					t.Fatalf("window %d message %d: allowed=%v, want %v", window, i+1, got, want)
+				}
+			}
+			// A near-boundary message must not refill an exhausted window.
+			time.Sleep(time.Second - time.Nanosecond)
+			if l.allow(time.Now()) {
+				t.Fatalf("window %d refilled before one second", window)
+			}
+			time.Sleep(time.Nanosecond)
 		}
-	}
-	if ok != maxCtrlPerSec {
-		t.Fatalf("allowed %d in one window, want %d", ok, maxCtrlPerSec)
-	}
-	if !l.allow(now.Add(time.Second)) {
-		t.Fatal("next window refused")
-	}
+	})
 }
 
-// A flood of pings is partly dropped, and the session survives it.
+// The exact security bound is tested above with controlled time. Real QUIC
+// delivery can span arbitrarily many limiter windows under build/race load;
+// this test checks that the entire flood is processed and the session survives.
 func TestControlFloodIsDropped(t *testing.T) {
 	p := mustPair(t, pairOpts{})
-	for i := 0; i < 1000; i++ {
-		if err := p.cli.writeCtrl(Msg{T: MsgPing, Seq: uint64(1000 + i)}); err != nil {
+	const messages = 1000
+	// Use unsolicited pongs with registered waiters as a test-only processed
+	// counter: each frame either closes its waiter or increments ctrlDropped.
+	// Unlike a ping flood, this needs no replies that a second limiter could
+	// drop. All sends still go through the real control-stream scheduler.
+	p.dev.fmu.Lock()
+	for i := 0; i < messages; i++ {
+		p.dev.pings[uint64(1000+i)] = make(chan struct{})
+	}
+	p.dev.fmu.Unlock()
+	for i := 0; i < messages; i++ {
+		if err := p.cli.writeCtrl(Msg{T: MsgPong, Seq: uint64(1000 + i)}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	deadline := time.Now().Add(5 * time.Second)
-	for p.dev.ctrlDropped.Load() == 0 {
-		if time.Now().After(deadline) {
-			t.Fatal("nothing dropped from a 1000-message flood")
+	for {
+		p.dev.fmu.Lock()
+		accepted := messages - len(p.dev.pings)
+		p.dev.fmu.Unlock()
+		dropped := p.dev.ctrlDropped.Load()
+		if uint64(accepted)+dropped == messages {
+			// No lower bound on dropped belongs here: elapsed real time is
+			// uncontrolled. TestCtrlLimiterWindow requires exactly 900 drops
+			// per 1000 frames in each controlled one-second window.
+			break
 		}
-		time.Sleep(10 * time.Millisecond)
+		if time.Now().After(deadline) {
+			t.Fatalf("flood incomplete: accepted=%d dropped=%d, want total %d", accepted, dropped, messages)
+		}
+		time.Sleep(time.Millisecond)
 	}
-	if got := p.dev.ctrlDropped.Load(); got < 800 {
-		t.Fatalf("only %d of 1000 dropped", got)
-	}
-	time.Sleep(1100 * time.Millisecond) // new window
+	// Only now do we know the receiver has reached the end of the flood.
+	// Allow both endpoints' exhausted windows to expire before probing.
+	time.Sleep(time.Second)
 	ctx, cancel := ctxTimeout(5 * time.Second)
 	defer cancel()
 	if _, err := p.cli.Ping(ctx); err != nil {

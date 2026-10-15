@@ -42,7 +42,7 @@ func TestAPIClient(t *testing.T) {
 				io.WriteString(w, `{"code":400,"msg":"bad scope","data":null}`)
 				return
 			}
-			io.WriteString(w, `{"code":0,"msg":"ok","data":{"token":"admrl_ew_x","id":"t1","expires_at":"2030-01-01T00:00:00Z","subject":"u","scope":{}}}`)
+			io.WriteString(w, `{"code":0,"msg":"ok","data":{"token":"admrl_ew_x","id":"t1","expires_at":"2030-01-01T00:00:00Z","subject":{"kind":"user","id":"u"},"scope":{"organisation_id":"org1","devices":["dev"],"targets":["http"]}}}`)
 		case "POST /v1/cli/edgewire/session":
 			var rq sessionReq
 			json.NewDecoder(r.Body).Decode(&rq)
@@ -79,6 +79,36 @@ func TestAPIClient(t *testing.T) {
 	}
 	if err := a.closeSession(ctx, tok, "ew_1"); err != nil || !deleted.Load() {
 		t.Fatalf("delete: %v", err)
+	}
+}
+
+// TestTokenResponseSchema decodes the exact backend envelope strictly, so a
+// schema drift (e.g. subject back to a string) fails here.
+func TestTokenResponseSchema(t *testing.T) {
+	const body = `{"code":0,"msg":"ok","data":{"token":"admrl_ew_x","id":"t1","expires_at":"2030-01-01T00:00:00Z","subject":{"kind":"service_account","id":"sa1"},"scope":{"organisation_id":"org1","devices":["dev"],"targets":["http"]}}}`
+	var env struct {
+		Code int             `json:"code"`
+		Msg  string          `json:"msg"`
+		Data json.RawMessage `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(body), &env); err != nil {
+		t.Fatal(err)
+	}
+	var r tokenResp
+	dec := json.NewDecoder(strings.NewReader(string(env.Data)))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&r); err != nil {
+		t.Fatal(err)
+	}
+	if r.Subject.Kind != "service_account" || r.Subject.ID != "sa1" || r.Scope.OrganisationID != "org1" ||
+		len(r.Scope.Devices) != 1 || len(r.Scope.Targets) != 1 || r.ID != "t1" {
+		t.Fatalf("%+v", r)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, body) }))
+	defer srv.Close()
+	a := &api{base: srv.URL, org: "org1", hc: srv.Client()}
+	if tok, _, err := a.token(context.Background(), "c", nil, nil); err != nil || tok != "admrl_ew_x" {
+		t.Fatalf("%q %v", tok, err)
 	}
 }
 

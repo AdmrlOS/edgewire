@@ -1,4 +1,4 @@
-# EdgeWire wire format v1
+# EdgeWire wire format (grant v2; transport v1)
 
 Normative companion to the RFC (`specs/edgewire.md`, sections 4 to 8). This file
 describes exactly what the Go library puts on the wire. `vectors.json` holds the
@@ -43,13 +43,14 @@ Grant map keys (all present when encoding):
 
 | key | type | notes |
 |---|---|---|
-| v | uint | must be 1 |
+| v | uint | must be 2; v1 only with explicit per-handler rescue compatibility |
+| application | tstr | mandatory in v2; closed enum and exact scope/SID/target mappings below; must be absent in legacy v1 |
 | sid | tstr | section 2 |
 | org, dev | tstr | lower-case UUIDs |
 | principal | tstr | `user:...` or `service_account:...` |
 | scope | tstr | `standard` or `rescue`; must equal the scope of the trust-store entry for `kid` |
 | client_pub, device_pub | map | `{"ed25519": bstr(32), "mldsa65": bstr(1952)}` |
-| targets | [tstr] | 1 to 32 entries, each `^[a-z0-9][a-z0-9_.-]{0,62}$`, no duplicates |
+| targets | [tstr] | 1 to 32 entries, each `^[a-z][a-z0-9_-]{0,63}$`, no duplicates |
 | paths | map | `{"relay": bool, "nats": bool}`; relay=false forbids TURN servers in `ice_servers` |
 | ice_servers | [map] | at most 8; `{"urls":[tstr], "username": tstr, "credential": tstr}`; URL schemes stun, stuns, turn, turns; TURN needs credentials |
 | preset | tstr | `default`, `low-latency`, `bulk`, `rescue`; `rescue` iff scope is rescue |
@@ -76,12 +77,21 @@ clamped to it, explicit overrides above it are errors).
 Renewal: a renewed grant must be identical except `nbf`/`exp`, and `exp` must not
 shrink.
 
-Vector (`vectors.json` -> `grant`): kid `3ad704a3b820f9ba`, grant length
-4343 bytes, SHA-256 of grant bytes
-`52b5023fdd7ace3eb68bcb6b9065db8895b0d3f9ea7b4747ce8261ba51ab6e06`, Ed25519 signature
-`312fed913c52e72f6d7db7f2cd44871ba379bb50f1f57414214098df298dd3e80e5fe64fd82a915db1dfd3183b1a9075eb4bdc1152f9ca50e69945da66ee690a`, ML-DSA signature length 3309,
-SHA-256 `a46188573f48b34d116c4a3d01e9f4ede6dc92b10f499d2a749d7830201a2d2f`. The full grant bytes are in the
-JSON.
+Application mappings (exact, case-sensitive): `workload-forward` / standard /
+`ew_*` / named services excluding `ssh`, `exec`, `debug`; `admin-ssh` / rescue /
+`ssh_*` / exactly `["ssh"]`; `workload-exec` / rescue / `wx_*` / exactly
+`["exec"]`; `admin-debug` / rescue / `wd_*` / exactly `["debug"]`.
+Unknown applications or inconsistent combinations are invalid, even with valid
+signatures. The domain remains `edgewire-grant-v1`; signed `v` prevents old
+v1-only verifiers from accepting v2. Renewal cannot change version/application.
+
+Default decode/verify rejects v1. Explicit trusted per-handler rescue policy can
+accept only the matching legacy rescue scope/prefix/single reserved target, with
+no application key. It never permits customer forwarding or invents a signed
+application. See [consumer migration contract](../docs/application-binding.md).
+
+`vectors.json` -> `grant` pins the v2 payload, length, hashes and signatures;
+the full grant bytes are in that JSON. Auth vectors bind the same v2 payload.
 
 ## 4. Signalling frames
 

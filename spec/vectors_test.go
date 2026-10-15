@@ -49,7 +49,7 @@ func build() map[string]any {
 	issuer, client, device := key(0x11, 0x12), key(0x21, 0x22), key(0x31, 0x32)
 	iss := grant.NewIssuer(issuer)
 	g := &grant.Grant{
-		V: 1, SID: "ew_00112233445566778899", Org: "11111111-1111-4111-8111-111111111111", Dev: "22222222-2222-4222-8222-222222222222",
+		V: grant.VersionApplication, Application: grant.ApplicationWorkloadForward, SID: "ew_00112233445566778899", Org: "11111111-1111-4111-8111-111111111111", Dev: "22222222-2222-4222-8222-222222222222",
 		Principal: "user:alice", Scope: grant.ScopeStandard, ClientPub: client.Public(), DevicePub: device.Public(),
 		Targets: []string{"http", "telemetry"}, Paths: grant.Paths{},
 		ICEServers: []grant.ICEServer{{URLs: []string{"stun:stun.example:3478"}}},

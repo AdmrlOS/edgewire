@@ -37,6 +37,10 @@ type Options struct {
 	// Scope, if set (grant.ScopeStandard or grant.ScopeRescue), must equal
 	// the grant's scope.
 	Scope string
+	// Application optionally pins the signed application to this client.
+	Application string
+	// Compatibility explicitly permits a single pre-v2 rescue application.
+	Compatibility grant.CompatibilityPolicy
 	// Interfaces filters ICE interfaces; nil uses path.DefaultInterfaceFilter.
 	Interfaces func(name string) bool
 	// IncludeLoopback gathers loopback candidates (tests and same-host demos).
@@ -166,7 +170,8 @@ func Dial(ctx context.Context, sg grant.SignedGrant, dev DeviceICE, sig signal.S
 	mc := path.NewMeter(path.NewRate(base, g.Limits.Mbps))
 	s, err := session.Dial(ctx, session.Config{
 		Key: opt.Key, Signed: sg, Grant: g, Path: mc, Meter: mc,
-		Curves: opt.Curves, Logger: opt.Logger, Now: opt.Now,
+		Compatibility: opt.Compatibility,
+		Curves:        opt.Curves, Logger: opt.Logger, Now: opt.Now,
 		OnClose: []func(){cleanup},
 	})
 	if err != nil {
@@ -182,7 +187,7 @@ func checkGrant(sg grant.SignedGrant, opt Options) (*grant.Grant, error) {
 	if opt.Trust == nil {
 		return nil, errors.New("edgewire: client.Options.Trust is required")
 	}
-	g, err := opt.Trust.Verify(sg)
+	g, err := opt.Trust.VerifyWithPolicy(sg, opt.Compatibility)
 	if err != nil {
 		return nil, err
 	}
@@ -191,6 +196,9 @@ func checkGrant(sg grant.SignedGrant, opt Options) (*grant.Grant, error) {
 	}
 	if opt.Scope != "" && g.Scope != opt.Scope {
 		return nil, fmt.Errorf("%w: grant scope %q, expected %q", grant.ErrInvalid, g.Scope, opt.Scope)
+	}
+	if err := g.CheckApplication(opt.Application, opt.Compatibility); err != nil {
+		return nil, err
 	}
 	return g, nil
 }

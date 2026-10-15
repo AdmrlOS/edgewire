@@ -59,7 +59,7 @@ func TestEveryFieldRejected(t *testing.T) {
 	now := time.Now()
 	cases := map[string]func(*grant.Grant){
 		"v=0":                   func(g *grant.Grant) { g.V = 0 },
-		"v=2":                   func(g *grant.Grant) { g.V = 2 },
+		"v=3":                   func(g *grant.Grant) { g.V = 3 },
 		"sid empty":             func(g *grant.Grant) { g.SID = "" },
 		"sid bad prefix":        func(g *grant.Grant) { g.SID = "zz_0123456789abcdef0123" },
 		"sid uppercase":         func(g *grant.Grant) { g.SID = "ew_0123456789ABCDEF0123" },
@@ -150,7 +150,10 @@ func TestEveryFieldRejected(t *testing.T) {
 }
 
 func TestRescueOverridesRejected(t *testing.T) {
-	ok := func(g *grant.Grant) { g.Scope, g.Preset = grant.ScopeRescue, grant.PresetRescue }
+	ok := func(g *grant.Grant) {
+		g.Scope, g.Preset = grant.ScopeRescue, grant.PresetRescue
+		g.Application, g.SID, g.Targets = grant.ApplicationAdminSSH, "ssh_0123456789abcdef0123", []string{"ssh"}
+	}
 	testkit.NewEnv([]string{"web"}, ok) // valid without overrides
 	defer func() {
 		if recover() == nil {
@@ -243,6 +246,9 @@ func TestTrustScope(t *testing.T) {
 	mk := func(i *grant.Issuer, scope, preset string) grant.SignedGrant {
 		g := *e.Grant
 		g.Scope, g.Preset = scope, preset
+		if scope == grant.ScopeRescue {
+			g.Application, g.SID, g.Targets = grant.ApplicationAdminSSH, "ssh_0123456789abcdef0123", []string{"ssh"}
+		}
 		sg, err := i.Sign(&g)
 		if err != nil {
 			t.Fatal(err)
@@ -322,11 +328,13 @@ func TestCheckRenewal(t *testing.T) {
 		t.Fatal("shortening accepted")
 	}
 	for name, mut := range map[string]func(*grant.Grant){
-		"sid":     func(g *grant.Grant) { g.SID = "ew_ffffffffffffffffffff" },
-		"targets": func(g *grant.Grant) { g.Targets = append(g.Targets, "root") },
-		"limits":  func(g *grant.Grant) { g.Limits.Mbps = 1000 },
-		"paths":   func(g *grant.Grant) { g.Paths.NATS = true },
-		"client":  func(g *grant.Grant) { k, _ := identity.Generate(); g.ClientPub = k.Public() },
+		"application": func(g *grant.Grant) { g.Application = grant.ApplicationAdminSSH },
+		"version":     func(g *grant.Grant) { g.V = 1 },
+		"sid":         func(g *grant.Grant) { g.SID = "ew_ffffffffffffffffffff" },
+		"targets":     func(g *grant.Grant) { g.Targets = append(g.Targets, "root") },
+		"limits":      func(g *grant.Grant) { g.Limits.Mbps = 1000 },
+		"paths":       func(g *grant.Grant) { g.Paths.NATS = true },
+		"client":      func(g *grant.Grant) { k, _ := identity.Generate(); g.ClientPub = k.Public() },
 	} {
 		x := nu
 		x.Targets = append([]string(nil), nu.Targets...)

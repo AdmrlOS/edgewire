@@ -141,7 +141,10 @@ func TestRescueALPN(t *testing.T) {
 	ri := grant.NewIssuer(rk)
 	env.Trust.Add(ri.KID, grant.ScopeRescue, rk.Public())
 	env.Issuer = ri
-	env.Resign([]string{"echo"}, func(g *grant.Grant) { g.Scope = grant.ScopeRescue; g.Preset = grant.PresetRescue })
+	env.Resign([]string{"ssh"}, func(g *grant.Grant) {
+		g.Scope, g.Preset = grant.ScopeRescue, grant.PresetRescue
+		g.Application, g.SID = grant.ApplicationAdminSSH, "ssh_0123456789abcdef0123"
+	})
 	p := newPairEnv(t, env, pairOpts{})
 	if p.cliErr != nil || p.devErr != nil {
 		t.Fatal(p.cliErr, p.devErr)

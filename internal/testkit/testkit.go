@@ -62,7 +62,7 @@ func (e *Env) TrustJSON() []byte {
 func (e *Env) Resign(targets []string, mod func(*grant.Grant)) {
 	now := time.Now()
 	g := &grant.Grant{
-		V: 1, SID: must(grant.NewSID("ew")), Org: Org, Dev: Dev, Principal: "user:alice", Scope: grant.ScopeStandard,
+		V: grant.VersionApplication, Application: grant.ApplicationWorkloadForward, SID: must(grant.NewSID("ew")), Org: Org, Dev: Dev, Principal: "user:alice", Scope: grant.ScopeStandard,
 		ClientPub: e.ClientKey.Public(), DevicePub: e.DeviceKey.Public(), Targets: targets,
 		Paths: grant.Paths{}, ICEServers: []grant.ICEServer{}, Preset: grant.PresetDefault,
 		Limits: grant.Limits{Streams: 256}, NBF: now.Add(-time.Minute).Unix(), EXP: now.Add(14 * time.Minute).Unix(),

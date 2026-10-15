@@ -336,7 +336,10 @@ func TestAcceptRejectsBadGrants(t *testing.T) {
 		}
 	})
 	t.Run("rescue grant signed by standard key", func(t *testing.T) {
-		e := testkit.NewEnv([]string{"web"}, func(g *grant.Grant) { g.Scope = grant.ScopeRescue; g.Preset = grant.PresetRescue })
+		e := testkit.NewEnv([]string{"ssh"}, func(g *grant.Grant) {
+			g.Scope, g.Preset = grant.ScopeRescue, grant.PresetRescue
+			g.Application, g.SID = grant.ApplicationAdminSSH, "ssh_0123456789abcdef0123"
+		})
 		_, ds := signal.NewMemPair()
 		_, err := server.Accept(context.Background(), e.Signed, ds, targetsFor(tcp, udp), server.Options{
 			Trust: e.Trust, Key: e.DeviceKey, Answer: func(signal.ICEInfo) error { return nil }})
@@ -387,11 +390,10 @@ func TestNATSPathFallback(t *testing.T) {
 	url := natsURL(t)
 	tcp, udp := tcpEcho(t), udpEcho(t)
 	env := testkit.NewEnv([]string{"web", "telem"}, func(g *grant.Grant) {
-		g.Scope, g.Preset = grant.ScopeRescue, grant.PresetRescue
 		g.Paths.NATS = true
 	})
 	rk := env.Issuer
-	env.Trust.Add(rk.KID, grant.ScopeRescue, rk.Key.Public())
+	env.Trust.Add(rk.KID, grant.ScopeStandard, rk.Key.Public())
 	cnc, err := nats.Connect(url)
 	if err != nil {
 		t.Fatal(err)
@@ -417,7 +419,7 @@ func TestNATSPathFallback(t *testing.T) {
 	if cli.s.Path().Kind != path.NATS || dev.s.Path().Kind != path.NATS {
 		t.Fatalf("paths: %v / %v", cli.s.Path().Kind, dev.s.Path().Kind)
 	}
-	if got := cli.s.TLS().NegotiatedProtocol; got != session.ALPNRescue {
+	if got := cli.s.TLS().NegotiatedProtocol; got != session.ALPNStandard {
 		t.Fatalf("alpn %q", got)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
@@ -458,10 +460,9 @@ func TestForceNATS(t *testing.T) {
 	url := natsURL(t)
 	tcp, udp := tcpEcho(t), udpEcho(t)
 	env := testkit.NewEnv([]string{"web"}, func(g *grant.Grant) {
-		g.Scope, g.Preset = grant.ScopeRescue, grant.PresetRescue
 		g.Paths.NATS = true
 	})
-	env.Trust.Add(env.Issuer.KID, grant.ScopeRescue, env.Issuer.Key.Public())
+	env.Trust.Add(env.Issuer.KID, grant.ScopeStandard, env.Issuer.Key.Public())
 	cnc, err := nats.Connect(url)
 	if err != nil {
 		t.Fatal(err)

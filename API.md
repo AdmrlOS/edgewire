@@ -12,9 +12,17 @@ Typical flows:
 - Client: `identity.Generate`, request a session, `signal.NewNATS(nc, SideClient, dev, sid)`,
   `client.Dial`, then `OpenStream` / `OpenFlow` or `forward.Listen`.
 
+## Signed application contract (grant v2)
+
+See [application binding and safe rescue migration](docs/application-binding.md)
+for the exact application/scope/SID/target table and staged consumer upgrade.
+New mint and Sign require v2 and explicit Application. Default Decode/Verify
+reject v1; legacy rescue alone needs per-handler CompatibilityPolicy.
+
 ## grant
 
-- `type Grant struct{V int; SID, Org, Dev, Principal, Scope string; ClientPub, DevicePub identity.PublicKey; Targets []string; Paths Paths; ICEServers []ICEServer; Preset string; Overrides TransportParams; Limits Limits; NBF, EXP int64}` (CBOR tags per RFC 4.4; JSON tags use the same names, e.g. `sig_ed25519`)
+- `type Grant struct{V int; SID, Org, Dev, Principal, Scope, Application string; ClientPub, DevicePub identity.PublicKey; Targets []string; Paths Paths; ICEServers []ICEServer; Preset string; Overrides TransportParams; Limits Limits; NBF, EXP int64}` (Application CBOR/JSON key `application`, mandatory in v2)
+- `CompatibilityPolicy{LegacyRescueApplication string}` (zero = reject v1); `SignedGrant.DecodeWithPolicy(CompatibilityPolicy)`; `TrustStore.VerifyWithPolicy(SignedGrant, CompatibilityPolicy)`; `Grant.CheckApplication(expected string, policy CompatibilityPolicy) error` (verified data only). Constants `VersionApplication=2`, `ApplicationWorkloadForward`, `ApplicationAdminSSH`, `ApplicationWorkloadExec`, `ApplicationAdminDebug`.
 - `type SignedGrant struct{KID string; Grant, SigEd, SigMLDSA []byte}` (CBOR and JSON tags); `(SignedGrant) Decode() (*Grant, error)` validates structure and bounds, not signatures or time
 - `type Paths{Relay, NATS bool}`, `Limits{Mbps, Streams int}`, `ICEServer{URLs []string; Username, Credential string}`, `TransportParams` (ms/bytes overrides, zero = preset)
 - `type Issuer{KID string; Key *identity.Keypair}`; `NewIssuer(*identity.Keypair) *Issuer`; `(*Issuer) Sign(*Grant) (SignedGrant, error)`; `KID(identity.PublicKey) string`
@@ -63,10 +71,20 @@ Typical flows:
 
 ## client
 
+`Options.Application string` pins the expected signed application;
+`Options.Compatibility grant.CompatibilityPolicy` opts this caller into exactly
+one legacy rescue application (zero rejects v1). Both apply before ICE.
+
 - `Dial(ctx, grant.SignedGrant, DeviceICE, signal.Signaler, Options) (session.Session, error)`; takes ownership of the signaler; the grant is verified against `Options.Trust` and, when set, `Options.Device` must equal `grant.dev` and `Options.Scope` equal `grant.scope`
 - `Options{Key (required); Trust (required: Dial returns an error without it); Device; Scope; Interfaces; IncludeLoopback; ICETimeout; ForceNATS; OnICE; Curves; Logger; Now}`; `DeviceICE = signal.ICEInfo`; `*ErrNoPath{RelayNotEntitled}`. `ForceNATS` skips ICE and uses the NATS packet path (requires `grant.paths.nats`, else `*ErrNoPath`); used by the CLI `--relay` mode. When the grant has `paths.nats`, an ICE failure (or a dead agent) mid-session moves the live QUIC connection to the NATS packet path and emits a `Degraded` event; the device follows on the first `pkt` frame. `OnICE(*path.ICEPath)` exposes the ICE path for diagnostics and tests (read candidates, `Restart()`, kill the agent)
 
 ## server
+
+`Options.Application string` pins this handler's expected signed application;
+`Options.Compatibility grant.CompatibilityPolicy` opts this handler into exactly
+one legacy rescue application (zero rejects v1), including renewal verification.
+Low-level `session.Config.Compatibility` carries the same policy for renewal
+decoding. Application binding is not a container dialer or lifecycle lease.
 
 - `Accept(ctx, grant.SignedGrant, signal.Signaler, forward.Targets, Options) (session.Session, error)`; blocks until the client authenticates; takes ownership of the signaler
 - `Options{Trust, Key, Answer func(signal.ICEInfo) error (required); Interfaces; IncludeLoopback; RemoteAddrFilter (passed to `ICEConfig`); OnICE; AcceptTimeout; Curves; Logger; Now; Usage func(meter.UsageRecord); UsageInterval; MaxStdio; PktIgnored *atomic.Uint64}`; usage records are signed with `Key`. A `pkt` frame (forced switch to the NATS path) is honoured only when the local ICE agent is not Connected (or the switch already happened); otherwise it is dropped and counted in `PktIgnored`
@@ -80,12 +98,20 @@ Typical flows:
 
 ## meter
 
+The device counts QUIC packet bytes at the metered PacketConn boundary, not
+complete network/provider bytes. Records are device-view `tx`/`rx` deltas by
+path kind; `Seq` starts at zero and `Stop` emits a final record even if empty.
+Signing and verification are separate: the configured ingestion pipeline does
+not call `meter.Verify`. See [metering and pricing boundary](docs/metering.md)
+for rate/FEC overhead boundaries, replay, organisation attribution and billing
+gaps. These APIs do not implement a tariff or invoice integration.
+
 - `UsageRecord{SID, Org, Dev, Seq, WindowStart, WindowEnd, Bytes []Count, Final, Sig *identity.Signature}` (CBOR and JSON, same key names; JSON is the NATS usage wire format; `sig` is `omitempty`), `MsgID()`, `SigningBytes()` = `"edgewire-usage-v1"` (`meter.Domain`) || deterministic CBOR of the record without `sig`; `Sign(*identity.Keypair, *UsageRecord)`; `Verify(identity.PublicKey, UsageRecord) error` (both signatures; unsigned fails); `Count{Kind, Dir string; N uint64}`
 - `Start(Config{SID, Org, Dev, Interval, Source, Emit, Key, Now}) *Emitter`; `(*Emitter) Stop()` emits the final record
 
 ## backend
 
-- `MintGrant(*grant.Issuer, MintParams) (grant.SignedGrant, *grant.Grant, error)`; `MintParams{SIDPrefix, Org, Dev, Principal, Scope, ClientPub, DevicePub, Targets, Relay, Internal, NATS, STUNURLs, TURNURLs, TURNSecret, Preset, Overrides, Limits, TTL, TURNTTL, Now}`; `TURNTTL` (default `DefaultTURNTTL` = 24 h, floor TTL+`TURNExtra`) is the TURN credential lifetime from mint time. It exceeds the grant TTL because `CheckRenewal` forbids changing `ice_servers`, so the credential must outlive every renewal; grant and revocation bound the session, the credential only bounds relay allocation
+- `MintGrant(*grant.Issuer, MintParams) (grant.SignedGrant, *grant.Grant, error)`; `MintParams{Application (required), SIDPrefix, Org, Dev, Principal, Scope, ClientPub, DevicePub, Targets, Relay, Internal, NATS, STUNURLs, TURNURLs, TURNSecret, Preset, Overrides, Limits, TTL, TURNTTL, Now}`; emits only v2. `TURNTTL` (default `DefaultTURNTTL` = 24 h, floor TTL+`TURNExtra`) is the TURN credential lifetime from mint time. It exceeds the grant TTL because `CheckRenewal` forbids changing `ice_servers`, so the credential must outlive every renewal; grant and revocation bound the session, the credential only bounds relay allocation
 - `TURNCredentials(secret, sid, exp) (username, credential)`
 - `RoleEdgeWireSession`, `SessionPerms(dev, sid) (SessionPermissions, error)`, `InboxPrefix(sid)`, `JWTMinter` interface (`CanMint`, `MintSession`), `NewSessionResponse(...) (SessionResponse, error)` (`ErrCannotMint` -> HTTP 503), `SessionResponse` JSON body of `POST /cli/edgewire/session`
 

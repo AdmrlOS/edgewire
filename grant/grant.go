@@ -19,6 +19,21 @@ import (
 // Domain separates grant signatures from every other EdgeWire signature.
 const Domain = "edgewire-grant-v1"
 
+const (
+	VersionApplication         = 2
+	ApplicationWorkloadForward = "workload-forward"
+	ApplicationAdminSSH        = "admin-ssh"
+	ApplicationWorkloadExec    = "workload-exec"
+	ApplicationAdminDebug      = "admin-debug"
+)
+
+// CompatibilityPolicy is a per-handler opt-in for pre-application rescue
+// grants. Select it from trusted handler configuration, never unsigned input.
+// The zero value accepts only application-bound v2 grants.
+type CompatibilityPolicy struct {
+	LegacyRescueApplication string
+}
+
 // Scope selects the issuer class that must have signed the grant.
 const (
 	ScopeStandard = "standard"
@@ -34,7 +49,7 @@ const MaxSkew = 30 * time.Second
 
 var (
 	sidRe    = regexp.MustCompile(`^(ew|ssh|wx|wd)_[0-9a-f]{20}$`)
-	targetRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{0,62}$`)
+	targetRe = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,63}$`)
 	uuidRe   = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 )
 
@@ -87,22 +102,23 @@ type TransportParams struct {
 
 // Grant is the signed payload.
 type Grant struct {
-	V          int                `cbor:"v" json:"v"`
-	SID        string             `cbor:"sid" json:"sid"`
-	Org        string             `cbor:"org" json:"org"`
-	Dev        string             `cbor:"dev" json:"dev"`
-	Principal  string             `cbor:"principal" json:"principal"`
-	Scope      string             `cbor:"scope" json:"scope"`
-	ClientPub  identity.PublicKey `cbor:"client_pub" json:"client_pub"`
-	DevicePub  identity.PublicKey `cbor:"device_pub" json:"device_pub"`
-	Targets    []string           `cbor:"targets" json:"targets"`
-	Paths      Paths              `cbor:"paths" json:"paths"`
-	ICEServers []ICEServer        `cbor:"ice_servers" json:"ice_servers"`
-	Preset     string             `cbor:"preset" json:"preset"`
-	Overrides  TransportParams    `cbor:"overrides" json:"overrides"`
-	Limits     Limits             `cbor:"limits" json:"limits"`
-	NBF        int64              `cbor:"nbf" json:"nbf"`
-	EXP        int64              `cbor:"exp" json:"exp"`
+	V           int                `cbor:"v" json:"v"`
+	SID         string             `cbor:"sid" json:"sid"`
+	Org         string             `cbor:"org" json:"org"`
+	Dev         string             `cbor:"dev" json:"dev"`
+	Principal   string             `cbor:"principal" json:"principal"`
+	Scope       string             `cbor:"scope" json:"scope"`
+	Application string             `cbor:"application,omitempty" json:"application,omitempty"`
+	ClientPub   identity.PublicKey `cbor:"client_pub" json:"client_pub"`
+	DevicePub   identity.PublicKey `cbor:"device_pub" json:"device_pub"`
+	Targets     []string           `cbor:"targets" json:"targets"`
+	Paths       Paths              `cbor:"paths" json:"paths"`
+	ICEServers  []ICEServer        `cbor:"ice_servers" json:"ice_servers"`
+	Preset      string             `cbor:"preset" json:"preset"`
+	Overrides   TransportParams    `cbor:"overrides" json:"overrides"`
+	Limits      Limits             `cbor:"limits" json:"limits"`
+	NBF         int64              `cbor:"nbf" json:"nbf"`
+	EXP         int64              `cbor:"exp" json:"exp"`
 }
 
 // SignedGrant is the wire form. Grant holds the exact bytes that were signed.
@@ -164,11 +180,26 @@ func signedBytes(grantBytes []byte) []byte { return append([]byte(Domain), grant
 // Decode parses the grant bytes and validates structure and bounds WITHOUT
 // checking signatures. Use TrustStore.Verify on the device.
 func (s SignedGrant) Decode() (*Grant, error) {
+	return s.DecodeWithPolicy(CompatibilityPolicy{})
+}
+
+// DecodeWithPolicy validates structure, not signatures. Legacy payloads are
+// returned unchanged; Application is never inferred into the signed payload.
+func (s SignedGrant) DecodeWithPolicy(policy CompatibilityPolicy) (*Grant, error) {
 	var g Grant
 	if err := Unmarshal(s.Grant, &g); err != nil {
 		return nil, fmt.Errorf("grant: decode: %w", err)
 	}
-	if err := g.validate(); err != nil {
+	if g.V == 1 {
+		var fields map[string]cbor.RawMessage
+		if err := Unmarshal(s.Grant, &fields); err != nil {
+			return nil, bad("legacy grant map: %v", err)
+		}
+		if _, present := fields["application"]; present {
+			return nil, bad("application field on v1")
+		}
+	}
+	if err := g.validateWithPolicy(policy); err != nil {
 		return nil, err
 	}
 	return &g, nil
@@ -186,8 +217,12 @@ func bad(format string, a ...any) error {
 }
 
 func (g *Grant) validate() error {
+	return g.validateWithPolicy(CompatibilityPolicy{})
+}
+
+func (g *Grant) validateWithPolicy(policy CompatibilityPolicy) error {
 	switch {
-	case g.V != 1:
+	case g.V != VersionApplication && g.V != 1:
 		return bad("unsupported version %d", g.V)
 	case !ValidSID(g.SID):
 		return bad("bad sid")
@@ -219,6 +254,16 @@ func (g *Grant) validate() error {
 		}
 		seen[t] = true
 	}
+	application := g.Application
+	if g.V == 1 {
+		if application != "" || policy.LegacyRescueApplication == "" || policy.LegacyRescueApplication == ApplicationWorkloadForward {
+			return bad("v1 requires explicit rescue compatibility and no application field")
+		}
+		application = policy.LegacyRescueApplication
+	}
+	if err := g.checkApplication(application); err != nil {
+		return err
+	}
 	if len(g.ICEServers) > 8 {
 		return bad("too many ice servers")
 	}
@@ -243,6 +288,47 @@ func (g *Grant) validate() error {
 	}
 	if _, err := g.Params(); err != nil {
 		return err
+	}
+	return nil
+}
+
+func (g *Grant) checkApplication(application string) error {
+	var scope, prefix, target string
+	switch application {
+	case ApplicationWorkloadForward:
+		scope, prefix = ScopeStandard, "ew_"
+		for _, t := range g.Targets {
+			if t == "ssh" || t == "exec" || t == "debug" {
+				return bad("reserved target %q in workload-forward", t)
+			}
+		}
+	case ApplicationAdminSSH:
+		scope, prefix, target = ScopeRescue, "ssh_", "ssh"
+	case ApplicationWorkloadExec:
+		scope, prefix, target = ScopeRescue, "wx_", "exec"
+	case ApplicationAdminDebug:
+		scope, prefix, target = ScopeRescue, "wd_", "debug"
+	default:
+		return bad("unknown application %q", application)
+	}
+	if g.Scope != scope || !strings.HasPrefix(g.SID, prefix) {
+		return bad("application/scope/sid mismatch")
+	}
+	if target != "" && (len(g.Targets) != 1 || g.Targets[0] != target) {
+		return bad("application/target mismatch")
+	}
+	return nil
+}
+
+// CheckApplication checks a trusted handler's expected application after
+// verification. A v1 grant requires the same explicit rescue policy.
+func (g *Grant) CheckApplication(expected string, policy CompatibilityPolicy) error {
+	actual := g.Application
+	if g.V == 1 {
+		actual = policy.LegacyRescueApplication
+	}
+	if expected != "" && expected != actual {
+		return bad("application %q, expected %q", actual, expected)
 	}
 	return nil
 }

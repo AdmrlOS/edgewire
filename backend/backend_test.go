@@ -31,7 +31,7 @@ func setup(t *testing.T) (*grant.Issuer, *grant.TrustStore, MintParams) {
 	if err := tr.Add(iss.KID, grant.ScopeStandard, ik.Public()); err != nil {
 		t.Fatal(err)
 	}
-	return iss, tr, MintParams{Org: org, Dev: dev, Principal: "user:a", ClientPub: ck.Public(), DevicePub: dk.Public(),
+	return iss, tr, MintParams{Application: grant.ApplicationWorkloadForward, Org: org, Dev: dev, Principal: "user:a", ClientPub: ck.Public(), DevicePub: dk.Public(),
 		Targets: []string{"http"}, STUNURLs: []string{"stun:stun.example:3478"},
 		TURNURLs: []string{"turn:203.0.113.1:3478?transport=udp", "turns:turn.example:443"}, TURNSecret: []byte("s3cret")}
 }
@@ -47,7 +47,7 @@ func TestMintGrantVerifies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v.SID != g.SID || !strings.HasPrefix(v.SID, "ew_") || !v.Paths.Relay || v.Paths.NATS {
+	if v.V != grant.VersionApplication || v.Application != grant.ApplicationWorkloadForward || v.SID != g.SID || !strings.HasPrefix(v.SID, "ew_") || !v.Paths.Relay || v.Paths.NATS {
 		t.Fatalf("%+v", v)
 	}
 	if time.Duration(v.EXP-v.NBF)*time.Second != DefaultTTL {
@@ -86,6 +86,7 @@ func TestNATSPathPolicy(t *testing.T) {
 		t.Fatalf("internal: %v", err)
 	}
 	p.Internal, p.Scope, p.SIDPrefix = false, grant.ScopeRescue, "ssh"
+	p.Application, p.Targets = grant.ApplicationAdminSSH, []string{"ssh"}
 	_, g, err := MintGrant(iss, p)
 	if err == nil {
 		// issuer kid is standard-only in this store, but minting does not check it
@@ -99,6 +100,13 @@ func TestNATSPathPolicy(t *testing.T) {
 
 func TestMintRejectsBadInput(t *testing.T) {
 	iss, _, p := setup(t)
+	for _, application := range []string{"", "unknown", grant.ApplicationAdminSSH, grant.ApplicationWorkloadExec, grant.ApplicationAdminDebug} {
+		bad := p
+		bad.Application = application
+		if _, _, err := MintGrant(iss, bad); !errors.Is(err, grant.ErrInvalid) {
+			t.Fatalf("inferred or inconsistent application %q: %v", application, err)
+		}
+	}
 	if _, _, err := MintGrant(nil, p); err == nil {
 		t.Fatal("nil issuer")
 	}

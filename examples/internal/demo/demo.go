@@ -41,7 +41,8 @@ func Start(ctx context.Context, ids []string, targets forward.Targets) (session.
 		return nil, nil, err
 	}
 	sg, _, err := backend.MintGrant(iss, backend.MintParams{
-		Org: "11111111-1111-4111-8111-111111111111", Dev: "22222222-2222-4222-8222-222222222222",
+		Application: grant.ApplicationWorkloadForward,
+		Org:         "11111111-1111-4111-8111-111111111111", Dev: "22222222-2222-4222-8222-222222222222",
 		Principal: "user:demo", ClientPub: clientKey.Public(), DevicePub: deviceKey.Public(), Targets: ids,
 	})
 	if err != nil {

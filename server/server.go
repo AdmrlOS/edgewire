@@ -28,6 +28,10 @@ const DefaultAcceptTimeout = 45 * time.Second
 type Options struct {
 	// Trust verifies the grant (required).
 	Trust *grant.TrustStore
+	// Application optionally pins this handler to a signed application.
+	Application string
+	// Compatibility explicitly permits a single pre-v2 rescue application.
+	Compatibility grant.CompatibilityPolicy
 	// Key is the device identity; it must match grant.device_pub (required).
 	Key *identity.Keypair
 	// Answer receives the device's ICE credentials and candidates once
@@ -86,8 +90,11 @@ func Accept(ctx context.Context, sg grant.SignedGrant, sig signal.Signaler, targ
 	if opt.Trust == nil || opt.Key == nil || opt.Answer == nil {
 		return fail(errors.New("edgewire: server needs Trust, Key and Answer"))
 	}
-	g, err := opt.Trust.Verify(sg)
+	g, err := opt.Trust.VerifyWithPolicy(sg, opt.Compatibility)
 	if err != nil {
+		return fail(err)
+	}
+	if err := g.CheckApplication(opt.Application, opt.Compatibility); err != nil {
 		return fail(err)
 	}
 	if !opt.Key.Public().Equal(g.DevicePub) {
@@ -197,9 +204,10 @@ func Accept(ctx context.Context, sg grant.SignedGrant, sig signal.Signaler, targ
 	}
 	s, err := session.Listen(ctx, session.Config{
 		Key: opt.Key, Signed: sg, Grant: g, Path: mc, Meter: mc,
-		Allow: allow,
+		Compatibility: opt.Compatibility,
+		Allow:         allow,
 		VerifyRenew: func(n grant.SignedGrant) (*grant.Grant, error) {
-			ng, err := opt.Trust.Verify(n)
+			ng, err := opt.Trust.VerifyWithPolicy(n, opt.Compatibility)
 			if err != nil {
 				return nil, err
 			}

@@ -23,6 +23,8 @@ type Config struct {
 	Key    *identity.Keypair // this side's identity; must match the grant
 	Signed grant.SignedGrant
 	Grant  *grant.Grant // decoded (and, on the device, verified) form of Signed
+	// Compatibility must match the explicit policy used to verify Grant.
+	Compatibility grant.CompatibilityPolicy
 	// Path is the packet transport. The session owns it and closes it.
 	Path path.PathConn
 	// Meter, if set, supplies byte counts for Stats.
@@ -692,7 +694,7 @@ func (c *Conn) handleRenew(m Msg) {
 // RenewGrant sends a renewed grant to the device and waits for its verdict.
 // The client's own view of the grant is updated on success.
 func (c *Conn) RenewGrant(ctx context.Context, sg grant.SignedGrant) error {
-	ng, err := sg.Decode()
+	ng, err := sg.DecodeWithPolicy(c.cfg.Compatibility)
 	if err != nil {
 		return err
 	}

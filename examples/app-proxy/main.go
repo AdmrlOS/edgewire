@@ -88,16 +88,28 @@ func (a *api) do(ctx context.Context, method, path, bearer string, in, out any) 
 	return json.Unmarshal(env.Data, out)
 }
 
+// tokenResp is the data of POST /v1/edgewire/token (backend
+// edgeWireTokenResponse); subject is an iam.Subject object, not a string.
+type tokenResp struct {
+	Token     string    `json:"token"`
+	ID        string    `json:"id"`
+	ExpiresAt time.Time `json:"expires_at"`
+	Subject   struct {
+		Kind    string `json:"kind"`
+		ID      string `json:"id"`
+		Display string `json:"display,omitempty"`
+	} `json:"subject"`
+	Scope struct {
+		OrganisationID string   `json:"organisation_id"`
+		Devices        []string `json:"devices"`
+		Targets        []string `json:"targets"`
+	} `json:"scope"`
+}
+
 // token exchanges a CLI/API/service-account credential for an EdgeWire token,
 // optionally scoped to the given devices and targets.
 func (a *api) token(ctx context.Context, cred string, devices, targets []string) (tok string, exp time.Time, err error) {
-	var r struct {
-		Token     string    `json:"token"`
-		ID        string    `json:"id"`
-		ExpiresAt time.Time `json:"expires_at"`
-		Subject   string    `json:"subject"`
-		Scope     any       `json:"scope"`
-	}
+	var r tokenResp
 	body := map[string]any{}
 	if len(devices) > 0 {
 		body["devices"] = devices
@@ -272,7 +284,7 @@ func run(ctx context.Context, a *api, trust *grant.TrustStore, cred, device, tar
 	if err != nil {
 		return err
 	}
-	s, err := client.Dial(ctx, sr.SignedGrant, sr.DeviceICE, sg, client.Options{Key: key, Trust: trust, Device: device, Scope: grant.ScopeStandard})
+	s, err := client.Dial(ctx, sr.SignedGrant, sr.DeviceICE, sg, client.Options{Key: key, Trust: trust, Device: device, Scope: grant.ScopeStandard, Application: grant.ApplicationWorkloadForward})
 	if err != nil {
 		return fmt.Errorf("dial: %w", err)
 	}

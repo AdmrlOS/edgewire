@@ -64,6 +64,12 @@ func (t *TrustStore) now() time.Time {
 // validity window, and returns the decoded grant. Errors wrap ErrInvalid,
 // ErrExpired or ErrUnknown.
 func (t *TrustStore) Verify(s SignedGrant) (*Grant, error) {
+	return t.VerifyWithPolicy(s, CompatibilityPolicy{})
+}
+
+// VerifyWithPolicy retains all signature, issuer-scope and time checks while
+// permitting only the explicitly selected legacy rescue application.
+func (t *TrustStore) VerifyWithPolicy(s SignedGrant, policy CompatibilityPolicy) (*Grant, error) {
 	t.mu.RLock()
 	k, ok := t.keys[s.KID]
 	t.mu.RUnlock()
@@ -74,7 +80,7 @@ func (t *TrustStore) Verify(s SignedGrant) (*Grant, error) {
 	if err := identity.Verify(k.Pub, signedBytes(s.Grant), sig); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
 	}
-	g, err := s.Decode()
+	g, err := s.DecodeWithPolicy(policy)
 	if err != nil {
 		return nil, err
 	}

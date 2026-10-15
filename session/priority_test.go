@@ -363,6 +363,7 @@ func TestFlowPriorityRatio(t *testing.T) {
 		t.Fatal(err)
 	}
 	stop := make(chan struct{})
+	sendErrors := make(chan error, 2)
 	var wg sync.WaitGroup
 	for _, f := range []Flow{hi, lo} {
 		wg.Add(1)
@@ -375,27 +376,44 @@ func TestFlowPriorityRatio(t *testing.T) {
 					return
 				default:
 				}
-				f.Send(buf)
+				if err := f.Send(buf); err != nil {
+					sendErrors <- err
+					return
+				}
 			}
 		}()
 	}
-	time.Sleep(1500 * time.Millisecond)
-	mu.Lock()
-	h0, l0 := rx[hi.ID()], rx[lo.ID()]
-	mu.Unlock()
-	time.Sleep(4 * time.Second)
-	mu.Lock()
-	h1, l1 := rx[hi.ID()], rx[lo.ID()]
-	mu.Unlock()
-	close(stop)
-	wg.Wait()
-	r := float64(h1-h0) / float64(l1-l0)
+	defer func() { close(stop); wg.Wait() }()
+	// Measure enough admitted bytes to amortize the initial unopposed round
+	// and final in-flight datagrams. Wall-clock time bounds failure, not the
+	// sample: a busy race runner must still exercise the same number of rounds.
+	tick := time.NewTicker(time.Millisecond)
+	defer tick.Stop()
+	for p.cli.Stats().PriorityBytes[Normal] < 2<<20 {
+		select {
+		case <-tick.C:
+		case err := <-sendErrors:
+			t.Fatal("flow Send failed:", err)
+		case <-ctx.Done():
+			t.Fatal("flows made insufficient admission progress:", ctx.Err())
+		}
+	}
 	st := p.cli.Stats()
-	t.Logf("high %d, normal %d datagrams received in 4 s, ratio %.2f; sender dropped %d by budget", h1-h0, l1-l0, r, st.DatagramsDropped)
-	// Datagram pacing under -race with other packages running makes the ratio
-	// noisy; the stream test holds the tight bound, this one proves ordering.
-	if r < 1.8 || r > 8 {
-		t.Fatalf("flow ratio %.2f, want about 4", r)
+	r := float64(st.PriorityBytes[High]) / float64(st.PriorityBytes[Normal])
+	mu.Lock()
+	h, l := rx[hi.ID()], rx[lo.ID()]
+	mu.Unlock()
+	t.Logf("sender admitted High %d, Normal %d bytes, ratio %.2f; received %d/%d datagrams; budget drops %d",
+		st.PriorityBytes[High], st.PriorityBytes[Normal], r, h, l, st.DatagramsDropped)
+	// Priority promises weighted sender admission, not reliable delivery or
+	// weighted receiver queues. The latter can independently drop datagrams.
+	// Use the SAME tight bounds as streams, rather than widening a lossy
+	// receiver ratio until it passes. Exact round shares are checked separately.
+	if r < 3 || r > 5.2 {
+		t.Fatalf("sender flow admission ratio %.2f, want 4 +30%%/-25%%", r)
+	}
+	if h == 0 || l == 0 {
+		t.Fatalf("both flows must deliver: High %d Normal %d", h, l)
 	}
 }
 

@@ -155,7 +155,7 @@ func (s *sched) share(e *schedEntry) int {
 // prune drops entries that stopped competing. Caller holds mu.
 func (s *sched) prune(now time.Time) {
 	for x := range s.set {
-		if x.inWrite == 0 && now.Sub(x.last) > schedIdle {
+		if x.inWrite == 0 && now.Sub(x.last) >= schedIdle {
 			delete(s.set, x)
 			x.reg, x.credit = false, 0
 		}
@@ -210,13 +210,21 @@ func (s *sched) acquire(t *ticket, n int, done <-chan struct{}, dl time.Time, wa
 			s.contended.Add(1)
 			return g, nil
 		}
-		// Out of budget. A new round starts once no writer that is still
-		// writing has credit left; idle entries never hold a round back.
+		// Out of budget. Keep the share of writers between calls until
+		// their idle grace expires, not merely while inWrite > 0. Otherwise
+		// one flow can refill repeatedly while its competitor is returning
+		// from Send, collapsing the weighted shares towards equal service.
 		refill := true
+		var idleAt time.Time
 		for x := range s.set {
-			if x.inWrite > 0 && x.credit > 0 {
+			if x.credit > 0 {
 				refill = false
-				break
+				if x.inWrite == 0 {
+					expires := x.last.Add(schedIdle)
+					if idleAt.IsZero() || expires.Before(idleAt) {
+						idleAt = expires
+					}
+				}
 			}
 		}
 		if refill {
@@ -226,17 +234,31 @@ func (s *sched) acquire(t *ticket, n int, done <-chan struct{}, dl time.Time, wa
 			continue
 		}
 		ch := s.wake
+		var idleTimer *time.Timer
+		var idle <-chan time.Time
+		if !idleAt.IsZero() {
+			idleTimer = time.NewTimer(time.Until(idleAt))
+			idle = idleTimer.C
+		}
 		s.mu.Unlock()
+		var err error
 		select {
 		case <-ch:
+		case <-idle:
 		case <-done:
-			return 0, net.ErrClosed
+			err = net.ErrClosed
 		case <-s.quit:
-			return 0, net.ErrClosed
+			err = net.ErrClosed
 		case <-timeout:
-			return 0, os.ErrDeadlineExceeded
+			err = os.ErrDeadlineExceeded
 		case <-budget:
-			return 0, errBudget
+			err = errBudget
+		}
+		if idleTimer != nil {
+			idleTimer.Stop()
+		}
+		if err != nil {
+			return 0, err
 		}
 		s.mu.Lock()
 	}

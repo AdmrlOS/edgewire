@@ -33,13 +33,14 @@ const DefaultTURNTTL = 24 * time.Hour
 // MintParams is everything the backend decided after FGA, entitlement and
 // billing checks.
 type MintParams struct {
-	SIDPrefix string // "ew" (default), "ssh", "dbg", "wx"
-	Org, Dev  string
-	Principal string
-	Scope     string // default standard
-	ClientPub identity.PublicKey
-	DevicePub identity.PublicKey
-	Targets   []string
+	SIDPrefix   string // "ew" (default), "ssh", "wd", "wx"
+	Application string // required; one of grant.Application*; never inferred
+	Org, Dev    string
+	Principal   string
+	Scope       string // default standard
+	ClientPub   identity.PublicKey
+	DevicePub   identity.PublicKey
+	Targets     []string
 
 	// Entitlements.
 	Relay    bool // org has relay; false strips TURN servers
@@ -115,7 +116,7 @@ func MintGrant(iss *grant.Issuer, p MintParams) (grant.SignedGrant, *grant.Grant
 		servers = []grant.ICEServer{}
 	}
 	g := &grant.Grant{
-		V: 1, SID: sid, Org: p.Org, Dev: p.Dev, Principal: p.Principal, Scope: p.Scope,
+		V: grant.VersionApplication, Application: p.Application, SID: sid, Org: p.Org, Dev: p.Dev, Principal: p.Principal, Scope: p.Scope,
 		ClientPub: p.ClientPub, DevicePub: p.DevicePub, Targets: p.Targets,
 		Paths:      grant.Paths{Relay: p.Relay && len(p.TURNURLs) > 0, NATS: p.NATS},
 		ICEServers: servers, Preset: p.Preset, Overrides: p.Overrides, Limits: p.Limits,
