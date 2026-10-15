@@ -208,3 +208,20 @@ func TestICERemoteAddrFilter(t *testing.T) {
 		t.Error("loopback accepted")
 	}
 }
+
+// onPair records the selected pair's endpoints.
+func TestICEPairRecordsEndpoints(t *testing.T) {
+	p := newPolicyICE(t, ICEConfig{InterfaceFilter: noHosts})
+	mk := func(addr string, port int) ice.Candidate {
+		c, err := ice.NewCandidateHost(&ice.CandidateHostConfig{Network: "udp", Address: addr, Port: port, Component: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	p.onPair(mk("192.168.15.10", 51234), mk("2001:db8::1", 40011))
+	got := p.Path()
+	if got.Local != "192.168.15.10:51234" || got.Remote != "[2001:db8::1]:40011" {
+		t.Errorf("endpoints %q -> %q", got.Local, got.Remote)
+	}
+}

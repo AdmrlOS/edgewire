@@ -44,7 +44,11 @@ type Info struct {
 	Kind       Kind
 	LocalType  string // ICE candidate types, empty for NATS
 	RemoteType string
-	RTT        time.Duration // filled in by the session from QUIC stats
+	// Local and Remote are the selected ICE pair's "ip:port" endpoints
+	// (candidate addresses as ICE reports them; for a relay the local one is
+	// the TURN-allocated address). Empty for NATS.
+	Local, Remote string
+	RTT           time.Duration // filled in by the session from QUIC stats
 }
 
 // EventType enumerates path events.

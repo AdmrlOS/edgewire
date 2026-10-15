@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/netip"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -295,7 +296,9 @@ func (p *ICEPath) onPair(l, r ice.Candidate) {
 			}
 		}
 	}
-	info := Info{Kind: k, LocalType: l.Type().String(), RemoteType: r.Type().String()}
+	info := Info{Kind: k, LocalType: l.Type().String(), RemoteType: r.Type().String(),
+		Local:  net.JoinHostPort(l.Address(), strconv.Itoa(l.Port())),
+		Remote: net.JoinHostPort(r.Address(), strconv.Itoa(r.Port()))}
 	p.info.Store(info)
 	emit(p.events, Event{Type: EventPathChanged, Info: info})
 	if k.Relayed() {
