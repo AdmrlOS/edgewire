@@ -18,6 +18,7 @@ import (
 	"github.com/AdmrlOS/edgewire/path"
 	"github.com/AdmrlOS/edgewire/session"
 	"github.com/AdmrlOS/edgewire/signal"
+	"github.com/pion/transport/v5"
 )
 
 // DefaultAcceptTimeout exceeds the client's 15 s ICE timeout plus a NATS
@@ -42,6 +43,9 @@ type Options struct {
 
 	Interfaces      func(name string) bool
 	IncludeLoopback bool
+	// Net replaces the host network stack for ICE (tests, embedders); nil
+	// uses the real one.
+	Net transport.Net
 	// RemoteAddrFilter is passed to path.ICEConfig.RemoteAddrFilter.
 	RemoteAddrFilter func(net.IP) bool
 	// OnICE, if set, receives the ICE path right after it is created, for
@@ -142,7 +146,7 @@ func Accept(ctx context.Context, sg grant.SignedGrant, sig signal.Signaler, targ
 	}
 	cfg := path.ICEConfig{
 		Servers: g.ICEServers, AllowRelay: g.Paths.Relay,
-		InterfaceFilter: opt.Interfaces, IncludeLoopback: opt.IncludeLoopback, Logger: opt.Logger,
+		InterfaceFilter: opt.Interfaces, IncludeLoopback: opt.IncludeLoopback, Net: opt.Net, Logger: opt.Logger,
 		RemoteAddrFilter: opt.RemoteAddrFilter,
 		OnPkt: func(f signal.Frame) {
 			// A pkt frame is unauthenticated until QUIC decrypts it, and

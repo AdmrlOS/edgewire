@@ -19,6 +19,7 @@ import (
 	"github.com/AdmrlOS/edgewire/signal"
 	"github.com/pion/ice/v4"
 	"github.com/pion/stun/v4"
+	"github.com/pion/transport/v5"
 )
 
 // Timeouts from RFC section 7.1.
@@ -27,6 +28,18 @@ const (
 	FailedTimeout       = 15 * time.Second
 	KeepaliveInterval   = 2 * time.Second
 	GatherWait          = 2 * time.Second
+)
+
+// Recovery timing for AutoRestart. ICE reports Disconnected after
+// DisconnectedTimeout of silence and Failed FailedTimeout later; waiting for
+// Failed leaves a QUIC session (30 s idle by default, and its probe backoff
+// makes the tail of that unusable) too little time to be re-established. The
+// controlling side therefore restarts shortly after Disconnected and keeps
+// retrying. RestartRetry stays above the peer's RemoteRestartInterval so a
+// retry is never refused as too soon.
+const (
+	RestartGrace = time.Second
+	RestartRetry = RemoteRestartInterval + time.Second
 )
 
 // ICEConfig configures one ICE path.
@@ -39,9 +52,14 @@ type ICEConfig struct {
 	InterfaceFilter func(name string) bool
 	// IncludeLoopback gathers loopback host candidates (tests, same-host demos).
 	IncludeLoopback bool
+	// Net replaces the host network stack (tests drive a virtual network
+	// through it); nil uses the real one with interfaces re-read on every
+	// gather.
+	Net transport.Net
 	// OnPkt receives NATS packet-relay frames seen while pumping signalling.
 	OnPkt func(signal.Frame)
-	// AutoRestart restarts ICE after Failed (set on the controlling side).
+	// AutoRestart restarts ICE, with retries, whenever a connected path stops
+	// working (set on the controlling side; ignored while OnFailed is set).
 	AutoRestart bool
 	// OnFailed, if set, takes over recovery when ICE reaches Failed after
 	// having connected, or when the agent is closed from outside (a dead
@@ -89,16 +107,16 @@ type ICEPath struct {
 	sig       signal.Signaler
 	cancel    context.CancelFunc
 
-	connected chan struct{}
-	connOnce  sync.Once
-	closed    chan struct{}
-	closeOnce sync.Once
-	stopOnce  sync.Once   // ICE teardown must not block packet-path handover
-	stopped   atomic.Bool // set before this package closes the agent itself
-	events    chan Event
-	info      atomic.Value // Info
-	lastFail  time.Time
-	rd        time.Time
+	connected   chan struct{}
+	connOnce    sync.Once
+	closed      chan struct{}
+	closeOnce   sync.Once
+	stopOnce    sync.Once   // ICE teardown must not block packet-path handover
+	stopped     atomic.Bool // set before this package closes the agent itself
+	events      chan Event
+	info        atomic.Value // Info
+	recoverOnce sync.Once
+	rd          time.Time
 
 	// Signalling abuse limits (guarded by mu): the peer's frames are
 	// untrusted input to the restart and candidate machinery.
@@ -173,11 +191,15 @@ func NewICE(cfg ICEConfig) (*ICEPath, error) {
 	if cfg.IncludeLoopback {
 		opts = append(opts, ice.WithIncludeLoopback())
 	}
-	fn, err := newFreshNet()
-	if err != nil {
-		return nil, err
+	if cfg.Net != nil {
+		opts = append(opts, ice.WithNet(cfg.Net))
+	} else {
+		fn, err := newFreshNet()
+		if err != nil {
+			return nil, err
+		}
+		opts = append(opts, ice.WithNet(fn))
 	}
-	opts = append(opts, ice.WithNet(fn))
 	a, err := ice.NewAgentWithOptions(opts...)
 	if err != nil {
 		return nil, err
@@ -222,6 +244,9 @@ func (p *ICEPath) onState(s ice.ConnectionState) {
 	switch s {
 	case ice.ConnectionStateConnected:
 		p.connOnce.Do(func() { close(p.connected) })
+		if p.cfg.AutoRestart && p.cfg.OnFailed == nil {
+			p.recoverOnce.Do(func() { go p.recoverLoop() })
+		}
 	case ice.ConnectionStateDisconnected:
 		// Not torn down: ICE often recovers, and QUIC survives a short gap.
 		emit(p.events, Event{Type: EventDegraded, Info: p.Path(), Reason: "ice disconnected"})
@@ -230,9 +255,6 @@ func (p *ICEPath) onState(s ice.ConnectionState) {
 		if p.cfg.OnFailed != nil && p.wasConnected() {
 			go p.cfg.OnFailed("ice failed")
 			return
-		}
-		if p.cfg.AutoRestart {
-			go p.autoRestart()
 		}
 	case ice.ConnectionStateClosed:
 		if p.stopped.Load() || !p.wasConnected() {
@@ -265,24 +287,64 @@ func (p *ICEPath) wasConnected() bool {
 	}
 }
 
-func (p *ICEPath) autoRestart() {
+// recoverLoop restarts ICE while a path that once worked is down: RestartGrace
+// after the first sign of trouble, then every RestartRetry until it connects
+// again or the path is closed. Each attempt re-reads the host's interfaces, so
+// a new address becomes a candidate.
+func (p *ICEPath) recoverLoop() {
+	tick := time.NewTicker(250 * time.Millisecond)
+	defer tick.Stop()
+	var down, last time.Time
+	for {
+		select {
+		case <-p.closed:
+			return
+		case <-tick.C:
+		}
+		now := p.now()
+		if p.Connected() {
+			down = time.Time{}
+			continue
+		}
+		if down.IsZero() {
+			down = now
+		}
+		if now.Sub(down) < RestartGrace || now.Sub(last) < RestartRetry {
+			continue
+		}
+		if p.restartPending() && now.Sub(last) < 3*RestartRetry {
+			continue // answered and still checking: let it finish
+		}
+		last = now
+		if err := p.retryRestart(); err != nil {
+			p.log.Warn("ice restart", "err", err)
+		}
+	}
+}
+
+// restartPending reports a restart the peer has answered whose connectivity
+// checks are still running; restarting again would only reset them.
+func (p *ICEPath) restartPending() bool {
+	if ice.ConnectionState(p.state.Load()) != ice.ConnectionStateChecking {
+		return false
+	}
+	return p.remoteSetting()
+}
+
+// retryRestart starts the next restart attempt. If the peer never answered
+// the previous one, the peer may not have seen it, so the same generation is
+// sent again (the peer accepts only the generation after its own, so skipping
+// ahead would be ignored for good). shortcut: a restart the peer processed but
+// whose answer was lost is not recovered by this; the peer then sits one
+// generation ahead and refuses the repeat until its signalling is whole again.
+func (p *ICEPath) retryRestart() error {
 	p.mu.Lock()
-	if time.Since(p.lastFail) < DisconnectedTimeout {
-		p.mu.Unlock()
-		return
-	}
-	p.lastFail = time.Now()
+	gen, answered := p.gen.Load(), p.remoteSet
 	p.mu.Unlock()
-	select {
-	case <-p.closed:
-		return
-	case <-p.connected:
-	default:
-		return // never connected: Dial's fallback logic owns this case
+	if answered {
+		gen++
 	}
-	if err := p.Restart(); err != nil {
-		p.log.Warn("ice restart", "err", err)
-	}
+	return p.restart(context.Background(), gen, true)
 }
 
 func (p *ICEPath) onPair(l, r ice.Candidate) {
@@ -642,8 +704,14 @@ func (p *ICEPath) remoteSetting() bool {
 func (p *ICEPath) Restart() error { return p.restartTo(context.Background(), p.gen.Load()+1) }
 
 func (p *ICEPath) restartTo(ctx context.Context, gen uint32) error {
+	return p.restart(ctx, gen, false)
+}
+
+// restart moves to generation gen: a peer-initiated restart for gen we are
+// already on is a glare and ignored, a local retry (again) sends it afresh.
+func (p *ICEPath) restart(ctx context.Context, gen uint32, again bool) error {
 	p.mu.Lock()
-	if gen <= p.gen.Load() && gen != 0 {
+	if cur := p.gen.Load(); gen != 0 && (gen < cur || gen == cur && !again) {
 		p.mu.Unlock()
 		return nil // already there (glare)
 	}

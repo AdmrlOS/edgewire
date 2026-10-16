@@ -15,6 +15,7 @@ import (
 	"github.com/AdmrlOS/edgewire/path"
 	"github.com/AdmrlOS/edgewire/session"
 	"github.com/AdmrlOS/edgewire/signal"
+	"github.com/pion/transport/v5"
 )
 
 // DeviceICE is the device's ICE answer from the ew.open reply.
@@ -45,6 +46,9 @@ type Options struct {
 	Interfaces func(name string) bool
 	// IncludeLoopback gathers loopback candidates (tests and same-host demos).
 	IncludeLoopback bool
+	// Net replaces the host network stack for ICE (tests, embedders); nil
+	// uses the real one.
+	Net transport.Net
 	// ICETimeout overrides the 15 s fallback timer.
 	ICETimeout time.Duration
 	// ForceNATS skips ICE and uses the NATS packet path directly. It is only
@@ -112,7 +116,7 @@ func Dial(ctx context.Context, sg grant.SignedGrant, dev DeviceICE, sig signal.S
 	}
 	cfg := path.ICEConfig{
 		Servers: g.ICEServers, AllowRelay: g.Paths.Relay, Controlling: true, AutoRestart: true,
-		InterfaceFilter: opt.Interfaces, IncludeLoopback: opt.IncludeLoopback, Logger: opt.Logger,
+		InterfaceFilter: opt.Interfaces, IncludeLoopback: opt.IncludeLoopback, Net: opt.Net, Logger: opt.Logger,
 		OnPkt: func(f signal.Frame) {
 			if n := fallback("peer switched to NATS"); n != nil {
 				n.Deliver(f.Pkt)
