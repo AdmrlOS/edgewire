@@ -38,7 +38,7 @@ func (d *directConn) WriteBatch(ms []ipv4.Message, flags int) (int, error) {
 		select {
 		case <-d.p.closed:
 		default:
-			if errors.Is(e, net.ErrClosed) && d.p.selectedSocketChanged(s) {
+			if droppedWhileRetiring(e) && (d.p.selectedSocketChanged(s) || !errors.Is(e, net.ErrClosed)) {
 				return len(ms), nil
 			}
 		}

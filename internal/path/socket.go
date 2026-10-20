@@ -362,15 +362,26 @@ func (d *directConn) WriteMsgUDP(b, oob []byte, _ *net.UDPAddr) (int, int, error
 	if n > 0 {
 		d.n[Direct][0].Add(uint64(n))
 	}
-	if errors.Is(err, net.ErrClosed) {
+	if droppedWhileRetiring(err) {
 		select {
 		case <-d.p.closed:
 		default:
 			// A restart closes the old candidate socket before replacing it.
+			// Closing an agent from outside first sets an expired deadline on
+			// the socket (pion candidate close), so a send in that window
+			// fails with a timeout; QUIC treats any send error as fatal.
 			return len(b), len(oob), nil
 		}
 	}
 	return n, nn, err
+}
+
+// droppedWhileRetiring reports a send error that only means the underlying
+// candidate socket is being retired (closed, or its deadline forced to expire
+// by the ICE agent's teardown). While the path itself is still open the owner
+// is about to swap or close it, so the datagram is dropped like on a lossy link.
+func droppedWhileRetiring(err error) bool {
+	return errors.Is(err, net.ErrClosed) || errors.Is(err, os.ErrDeadlineExceeded)
 }
 func (d *directConn) WriteTo(b []byte, _ net.Addr) (int, error) {
 	n, _, err := d.WriteMsgUDP(b, nil, nil)
