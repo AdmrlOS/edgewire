@@ -115,15 +115,23 @@ func TestT1NotificationWithoutChangeDoesNotFire(t *testing.T) {
 
 // T2: silence for ice_disconnected_ms plus the restart grace, per the grant's
 // profile, with no address change anywhere.
+//
+// The signed minimum bounds silence since the LAST INBOUND packet, not since
+// the moment the test blackholes the link: the last keepalive or consent
+// exchange may have arrived up to one keepalive interval (more if the host is
+// starved) before Blackhole. "stale" first silences the link for a while
+// without any restart so the last inbound is deliberately old at t0.
 func TestT2SilenceFollowsGrantLiveness(t *testing.T) {
 	cases := []struct {
 		name     string
 		live     grant.Liveness
+		stale    time.Duration
 		min, max time.Duration
 	}{
-		{"fast", grant.LivenessFast, 1500 * time.Millisecond, 2700 * time.Millisecond},
-		{"custom", grant.Liveness{ICEKeepaliveMs: 250, ICEDisconnectedMinMs: 600, ICEDisconnectedMaxMs: 600, RestartGraceMs: 0}, 500 * time.Millisecond, 1500 * time.Millisecond},
-		{"economy", grant.LivenessEconomy, 5000 * time.Millisecond, 7500 * time.Millisecond},
+		{"fast", grant.LivenessFast, 0, 1500 * time.Millisecond, 2700 * time.Millisecond},
+		{"custom", grant.Liveness{ICEKeepaliveMs: 250, ICEDisconnectedMinMs: 600, ICEDisconnectedMaxMs: 600, RestartGraceMs: 0}, 0, 600 * time.Millisecond, 1500 * time.Millisecond},
+		{"custom_stale_last_inbound", grant.Liveness{ICEKeepaliveMs: 250, ICEDisconnectedMinMs: 600, ICEDisconnectedMaxMs: 600, RestartGraceMs: 0}, 400 * time.Millisecond, 600 * time.Millisecond, 1500 * time.Millisecond},
+		{"economy", grant.LivenessEconomy, 0, 5000 * time.Millisecond, 7500 * time.Millisecond},
 	}
 	for _, c := range cases {
 		c := c
@@ -133,11 +141,35 @@ func TestT2SilenceFollowsGrantLiveness(t *testing.T) {
 			cli, _, _, _ := connectedPair(t, e, path.ICEConfig{Liveness: c.live})
 			waitFor(t, "selected pair", func() bool { return cli.Path().Local != "" })
 			time.Sleep(300 * time.Millisecond)
+			if c.stale > 0 {
+				e.SetLoss(100) // inbound stops now; below the threshold, so no restart yet
+				time.Sleep(c.stale)
+				if cli.Restarts() != 0 {
+					t.Fatalf("restart during the %v pre-silence", c.stale)
+				}
+			}
 			t0 := time.Now()
 			e.Blackhole(30 * time.Second)
-			d := waitRestarts(t, cli, 1, t0, c.max+2*time.Second)
-			if d < c.min || d > c.max {
-				t.Fatalf("T2 restart after %v, want %v..%v", d, c.min, c.max)
+			var lastRx time.Time
+			for cli.Restarts() < 1 {
+				if l := path.LastInbound(cli); l.After(lastRx) {
+					lastRx = l
+				}
+				if time.Since(t0) > c.max+2*time.Second {
+					t.Fatalf("no restart within %v", c.max+2*time.Second)
+				}
+				time.Sleep(2 * time.Millisecond)
+			}
+			end := time.Now()
+			d := end.Sub(t0)
+			if lastRx.IsZero() || lastRx.After(end) {
+				t.Fatalf("no usable last-inbound sample: %v", lastRx)
+			}
+			if silence := end.Sub(lastRx); silence < c.min {
+				t.Fatalf("T2 restart after %v of inbound silence (%v after blackhole), want >= %v", silence, d, c.min)
+			}
+			if d > c.max {
+				t.Fatalf("T2 restart %v after blackhole, want <= %v", d, c.max)
 			}
 		})
 	}
