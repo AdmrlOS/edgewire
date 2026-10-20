@@ -85,11 +85,19 @@ Release branch: `admrl/v0.64`; module: `github.com/AdmrlOS/quic-go`.
 
 The deliberately small stack, in order:
 
+**CI note (race job):** in `.github/workflows/integration.yml` the `-race` integration job
+passes `-skip '^(TestWriteDeadlineSync|TestWriteDeadlineAsync)$'`. These two upstream tests
+use hard-coded 1 s waits and fail equally on pristine upstream v0.64.0 under `-race` on our
+4-vCPU self-hosted runners (race-build slowness, not a fork defect). They still run in the
+non-race integration jobs; no test source or deadline is modified.
+
 Additional v0.64.0-admrl.3 patches:
 - `Conn.RevalidatePathMTU()` coalesces an asynchronous reset to 1200 bytes
   without changing the peer address or congestion controller; discovery restarts
-  when DF is available. Two consecutive loss-detection timeouts above the base
-  size also revalidate, preventing silent mid-session MTU blackholes. An ACK
+  when DF is available. Two loss-detection timeouts above the base size, at least one
+  smoothed RTT apart (back-to-back overdue timers after a scheduler stall do not
+  count) and only while a non-probe packet above 1200 bytes is unacknowledged
+  (a silent tail of small packets is not an MTU signal), also revalidate, preventing silent mid-session MTU blackholes. An ACK
   resets this conservative blackhole counter; random-loss timeouts may reprobe.
 - The send queue drains already-queued packets without adding a batching delay.
   Linux non-GSO UDP uses x/net WriteBatch/sendmmsg, preserving per-packet ECN,

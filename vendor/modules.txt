@@ -1,4 +1,4 @@
-# github.com/AdmrlOS/quic-go v0.64.0-admrl.3
+# github.com/AdmrlOS/quic-go v0.64.0-admrl.4
 ## explicit; go 1.26.0
 github.com/AdmrlOS/quic-go
 github.com/AdmrlOS/quic-go/internal/ackhandler

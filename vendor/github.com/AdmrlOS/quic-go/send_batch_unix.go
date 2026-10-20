@@ -3,10 +3,11 @@
 package quic
 
 import (
-	"github.com/AdmrlOS/quic-go/internal/protocol"
-	"golang.org/x/net/ipv4"
 	"net"
 	"runtime"
+
+	"github.com/AdmrlOS/quic-go/internal/protocol"
+	"golang.org/x/net/ipv4"
 )
 
 type packetBatchWriter interface {
@@ -57,6 +58,7 @@ func (c *sconn) WriteBatch(entries []queueEntry) error {
 	}
 	return nil
 }
+
 func (c *sconn) writeEntries(entries []queueEntry) error {
 	for _, e := range entries {
 		if err := c.Write(e.buf.Data, e.gsoSize, e.ecn); err != nil {

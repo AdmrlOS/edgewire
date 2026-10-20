@@ -4,10 +4,11 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
-	"github.com/AdmrlOS/quic-go/internal/congestion"
 	"net"
 	"slices"
 	"time"
+
+	"github.com/AdmrlOS/quic-go/internal/congestion"
 
 	"github.com/AdmrlOS/quic-go/internal/handshake"
 	"github.com/AdmrlOS/quic-go/internal/protocol"

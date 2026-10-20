@@ -3,7 +3,7 @@ module github.com/AdmrlOS/edgewire
 go 1.27.2
 
 require (
-	github.com/AdmrlOS/quic-go v0.64.0-admrl.3
+	github.com/AdmrlOS/quic-go v0.64.0-admrl.4
 	github.com/fxamacker/cbor/v2 v2.9.6
 	github.com/nats-io/nats-server/v2 v2.15.1
 	github.com/nats-io/nats.go v1.54.0
