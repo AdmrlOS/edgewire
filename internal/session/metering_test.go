@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"net"
+	"sync"
 	"testing"
 	"time"
 
@@ -136,6 +137,36 @@ func (p *meterVnetPath) ReadFrom(b []byte) (int, net.Addr, error) {
 func (p *meterVnetPath) Path() path.Info           { return path.Info{Kind: path.Direct} }
 func (p *meterVnetPath) Events() <-chan path.Event { return p.events }
 
+// echoOnce echoes one accepted stream and closes echoDone only after its final
+// Write has returned, which is when the device has counted that write's bytes
+// (Stream.Write meters after the service write returns).
+func echoOnce(c *Conn, echoDone chan<- struct{}) {
+	s, _, err := c.AcceptStream(context.Background())
+	if err != nil {
+		close(echoDone)
+		return
+	}
+	go func() { io.Copy(s, s); s.Close(); close(echoDone) }()
+}
+
+// finishEcho half-closes the client's send side and waits until the device's
+// echo has completed its last Write and the accounting for it.
+func finishEcho(t *testing.T, s net.Conn, echoDone <-chan struct{}) {
+	t.Helper()
+	cw, ok := s.(interface{ CloseWrite() error })
+	if !ok {
+		t.Fatalf("%T has no CloseWrite", s)
+	}
+	if err := cw.CloseWrite(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-echoDone:
+	case <-time.After(5 * time.Second):
+		t.Fatal("device echo did not finish")
+	}
+}
+
 func TestReliablePayloadUnderPacketLoss(t *testing.T) {
 	var loss *lossyPath
 	vnet := testkit.NewNetChange(t)
@@ -153,7 +184,8 @@ func TestReliablePayloadUnderPacketLoss(t *testing.T) {
 		loss = &lossyPath{PathConn: dev, minLen: 900, period: 5, drop: map[int]bool{0: true}}
 		return cli, path.NewMeter(loss)
 	}, devMod: func(c *Config) { c.Meter = c.Path.(*path.MeterConn) }})
-	go echoServer(p.dev)
+	echoDone := make(chan struct{})
+	go echoOnce(p.dev, echoDone)
 	s, err := p.cli.OpenStream(ctx10(t), "echo")
 	if err != nil {
 		t.Fatal(err)
@@ -168,6 +200,9 @@ func TestReliablePayloadUnderPacketLoss(t *testing.T) {
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
+	// The client holds every echoed byte, but the device meters a Write only
+	// after it returns; join the echo before reading totals.
+	finishEcho(t, s, echoDone)
 	st := p.dev.Stats()
 	if loss.dropped.Load() == 0 {
 		t.Fatal("no packets lost")
@@ -177,5 +212,81 @@ func TestReliablePayloadUnderPacketLoss(t *testing.T) {
 	}
 	if st.WireTx[path.Direct] <= st.AppTx || st.WireRx[path.Direct] <= st.AppRx {
 		t.Fatalf("wire counters should exceed payload: %+v", st)
+	}
+}
+
+// payloadObserver is the device-side accounting seam (accounting.Payload).
+type payloadObserver interface {
+	Add(route string, tx bool, n int)
+	Total(tx bool) uint64
+}
+
+// finalTxGate holds the device's accounting of the write that brings its
+// cumulative tx to target, after the service Write itself has returned and
+// the bytes are on the wire. It makes the "client has everything, device has
+// not yet counted the last Write" window deterministic.
+type finalTxGate struct {
+	payloadObserver
+	target           uint64
+	mu               sync.Mutex
+	sum              uint64
+	reached, release chan struct{}
+	once, relOnce    sync.Once
+}
+
+func newFinalTxGate(t testing.TB, target int) *finalTxGate {
+	g := &finalTxGate{target: uint64(target), reached: make(chan struct{}), release: make(chan struct{})}
+	t.Cleanup(g.open)
+	return g
+}
+
+func (g *finalTxGate) open() { g.relOnce.Do(func() { close(g.release) }) }
+
+func (g *finalTxGate) Add(route string, tx bool, n int) {
+	if tx {
+		g.mu.Lock()
+		g.sum += uint64(n)
+		hit := g.sum >= g.target
+		g.mu.Unlock()
+		if hit {
+			g.once.Do(func() { close(g.reached) })
+			<-g.release
+		}
+	}
+	g.payloadObserver.Add(route, tx, n)
+}
+
+func TestReliablePayloadSnapshotRacesEchoAccounting(t *testing.T) {
+	payload := make([]byte, 128<<10)
+	var gate *finalTxGate
+	p := mustPair(t, pairOpts{devMod: func(c *Config) {
+		gate = newFinalTxGate(t, len(payload))
+		gate.payloadObserver = c.Payload
+		c.Payload = gate
+	}})
+	echoDone := make(chan struct{})
+	go echoOnce(p.dev, echoDone)
+	s, err := p.cli.OpenStream(ctx10(t), "echo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() { s.Write(payload) }()
+	if _, err := io.ReadFull(s, make([]byte, len(payload))); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-gate.reached:
+	case <-time.After(3 * time.Second):
+		t.Fatal("device never reached final accounting")
+	}
+	// A snapshot taken as soon as the client has every echoed byte misses the
+	// held final Write: this is the TestReliablePayloadUnderPacketLoss flake.
+	if st := p.dev.Stats(); st.AppTx >= uint64(len(payload)) || st.AppRx != uint64(len(payload)) {
+		t.Fatalf("early snapshot should miss the unaccounted final write: AppTx=%d AppRx=%d", st.AppTx, st.AppRx)
+	}
+	gate.open()
+	finishEcho(t, s, echoDone)
+	if st := p.dev.Stats(); st.AppTx != uint64(len(payload)) || st.AppRx != uint64(len(payload)) {
+		t.Fatalf("after echo completion: AppTx=%d AppRx=%d want %d", st.AppTx, st.AppRx, len(payload))
 	}
 }
