@@ -212,11 +212,15 @@ func runDevice(ctx context.Context, cfg config, dir string) error {
 	}()
 	ts := forward.Targets{"echo": {ID: "echo", Kind: forward.KindTCP, Address: ln.Addr().String()}}
 
+	g, err := issuerOK.Verify(cfg.Signed)
+	if err != nil {
+		return err
+	}
 	var ice *path.ICEPath
 	s, err := server.Accept(ctx, cfg.Signed, sig, ts, server.Options{
-		Trust: issuerOK, Key: key, Interfaces: notLoopback, Logger: logger(),
+		Trust: issuerOK, Key: key, DeviceID: g.Dev, Interfaces: notLoopback, Logger: logger(),
 		OnICE:  func(p *path.ICEPath) { ice = p },
-		Answer: func(i signal.ICEInfo) error { return sig.writeLine(i) },
+		Answer: func(r signal.OpenReply) error { return sig.writeLine(r.ICE) },
 	})
 	if err != nil {
 		return err
