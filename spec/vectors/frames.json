@@ -1,0 +1,158 @@
+{
+ "version": "3.0",
+ "cases": [
+  {
+   "name": "hello",
+   "spec": "wire.md 6.2",
+   "hex": "00000026a261746568656c6c6f6568656c6c6fa26463617073806b6c69625f76657273696f6e63782f31",
+   "note": "caps is an empty array, never null"
+  },
+  {
+   "name": "ping_7",
+   "spec": "wire.md 6.5",
+   "hex": "0000000da261746470696e676373657107"
+  },
+  {
+   "name": "pong_7",
+   "spec": "wire.md 6.5",
+   "hex": "0000000da2617464706f6e676373657107"
+  },
+  {
+   "name": "stats",
+   "spec": "wire.md 6.5",
+   "hex": "00000041a26174657374617473657374617473a5666170705f727807666170705f74781903e86773747265616d730267776972655f727819038467776972655f74781905dc",
+   "note": "all five fields present even when zero"
+  },
+  {
+   "name": "stats_zero",
+   "spec": "wire.md 6.5",
+   "hex": "0000003ba26174657374617473657374617473a5666170705f727800666170705f7478006773747265616d730067776972655f72780067776972655f747800"
+  },
+  {
+   "name": "notice_renewed_2",
+   "spec": "wire.md 6.4",
+   "hex": "00000024a26174666e6f74696365666e6f74696365a26372657602646b696e646772656e65776564"
+  },
+  {
+   "name": "notice_renew_denied_4",
+   "spec": "wire.md 6.4",
+   "hex": "0000003fa26174666e6f74696365666e6f74696365a364636f646504646b696e646c72656e65775f64656e69656466726561736f6e6d7461726765745f64656e696564"
+  },
+  {
+   "name": "notice_expiring",
+   "spec": "wire.md 6.4",
+   "hex": "00000020a26174666e6f74696365666e6f74696365a1646b696e64686578706972696e67"
+  },
+  {
+   "name": "stream_open_mode0",
+   "spec": "wire.md 7.1",
+   "hex": "0000000da1667461726765746468747470",
+   "note": "mode absent = byte stream"
+  },
+  {
+   "name": "stream_open_mode1",
+   "spec": "wire.md 7.1",
+   "hex": "00000013a2646d6f646501667461726765746468747470",
+   "note": "CASES.md section 2"
+  },
+  {
+   "name": "stream_open_mode1_prio3",
+   "spec": "wire.md 7.1",
+   "hex": "0000001ea3646d6f646501647072696f03667461726765746974656c656d65747279"
+  },
+  {
+   "name": "stream_result_ok",
+   "spec": "wire.md 7.1",
+   "hex": "0000000ba2626f6bf564636f646500"
+  },
+  {
+   "name": "stream_result_13",
+   "spec": "wire.md 7.1",
+   "hex": "0000000ba2626f6bf464636f64650d",
+   "note": "CASES.md section 2"
+  },
+  {
+   "name": "message_frame_abcd",
+   "spec": "wire.md 7.2",
+   "hex": "0461626364",
+   "note": "CASES.md section 2"
+  },
+  {
+   "name": "message_frame_empty",
+   "spec": "wire.md 7.2",
+   "hex": "00",
+   "note": "length 0 is a message"
+  },
+  {
+   "name": "message_frame_64",
+   "spec": "wire.md 7.2",
+   "hex": "40407a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a",
+   "note": "two-byte varint length prefix 4040"
+  },
+  {
+   "name": "message_len_65507",
+   "spec": "wire.md 7.2",
+   "hex": "8000ffe3",
+   "note": "largest legal length prefix: 80 00 ff e3"
+  },
+  {
+   "name": "message_len_65508",
+   "spec": "wire.md 7.2",
+   "hex": "8000ffe4",
+   "note": "MUST be reset with 0x101"
+  },
+  {
+   "name": "flow_open_lossy",
+   "spec": "wire.md 8.1",
+   "hex": "0000004aa2617469666c6f775f6f70656e69666c6f775f6f70656ea46372656c656c6f737379667461726765746974656c656d6574727967666c6f775f696401686c6f73735f70706d1a000f4240"
+  },
+  {
+   "name": "flow_open_deadline",
+   "spec": "wire.md 8.1",
+   "hex": "0000005ca2617469666c6f775f6f70656e69666c6f775f6f70656ea66372656c68646561646c696e6565646c5f6d73183265646c5f7472646175746f66646c5f77696e191000667461726765746974656c656d6574727967666c6f775f696402",
+   "note": "refused with 13 until the Deadline class lands"
+  },
+  {
+   "name": "flow_result_ok",
+   "spec": "wire.md 8.1",
+   "hex": "00000039a261746b666c6f775f726573756c746b666c6f775f726573756c74a4626f6bf56372656c656c6f73737964636f64650067666c6f775f696401"
+  },
+  {
+   "name": "flow_result_13",
+   "spec": "wire.md 8.1",
+   "hex": "0000002fa261746b666c6f775f726573756c746b666c6f775f726573756c74a3626f6bf464636f64650d67666c6f775f696402"
+  },
+  {
+   "name": "flow_close_1",
+   "spec": "wire.md 8.1",
+   "hex": "00000017a261746a666c6f775f636c6f736567666c6f775f696401"
+  },
+  {
+   "name": "open_reply_services",
+   "spec": "wire.md 10 (CBOR)",
+   "hex": "a5626f6bf563696365a363707764763031323334353637383930313233343536373839303165756672616764616263646a63616e646964617465738064636f64650066726561736f6e6068736572766963657382a2646e616d6564687474706870726f746f636f6c63746370a2646e616d656974656c656d657472796870726f746f636f6c63756470"
+  },
+  {
+   "name": "open_reply_unsupported",
+   "spec": "wire.md 10 (CBOR)",
+   "hex": "a4626f6bf463696365a36370776460657566726167606a63616e64696461746573f664636f64650c66726561736f6e6b756e737570706f72746564"
+  },
+  {
+   "name": "datagram_flow_37",
+   "spec": "wire.md 8.3",
+   "hex": "257061796c6f6164"
+  },
+  {
+   "name": "kick",
+   "spec": "wire.md 8.2",
+   "hex": "00",
+   "note": "CASES.md section 2: single byte 00"
+  },
+  {
+   "name": "varint_flow_15293",
+   "spec": "wire.md 8",
+   "hex": "7bbd",
+   "note": "CASES.md section 2"
+  }
+ ]
+}

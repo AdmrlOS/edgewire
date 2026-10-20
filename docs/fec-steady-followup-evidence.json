@@ -1,0 +1,379 @@
+{
+  "method": "Real QUIC, vnet, seed42, 18% loss, 100/s 256B, L=.001 T=300ms O=1, 2s warmup excluded, 60s measured. Wall scheduling and concurrency differ; not a matched randomized causal trial.",
+  "sources": {
+    "fec-before": "06f7950",
+    "fec-steady": "7734269",
+    "fec-horizon": "7734269 plus repair-horizon patch (dbe8d34)",
+    "fec-final300": "1461a64, includes admrl.3 and BBR MTU shrink support; overlapped final validation"
+  },
+  "rows": {
+    "fec-before": [
+      {
+        "cell": "r100/b256/finish-b1-rtt40/L1000T300O1000000",
+        "sent": 6000,
+        "delivered": 6000,
+        "residual": 0.0,
+        "parity": 4864,
+        "overhead": 0.817,
+        "added_p50_ms": 98.25,
+        "added_p99_ms": 280.143,
+        "elapsed_s": 62.592,
+        "quic_lost": 2060
+      },
+      {
+        "cell": "r100/b256/finish-b3-rtt40/L1000T300O1000000",
+        "sent": 6000,
+        "delivered": 5918,
+        "residual": 0.013667,
+        "parity": 5053,
+        "overhead": 0.848746,
+        "added_p50_ms": 85.106,
+        "added_p99_ms": 291.326,
+        "elapsed_s": 62.594,
+        "quic_lost": 2196
+      },
+      {
+        "cell": "r100/b256/finish-b5-rtt40/L1000T300O1000000",
+        "sent": 6000,
+        "delivered": 5913,
+        "residual": 0.0145,
+        "parity": 5064,
+        "overhead": 0.850594,
+        "added_p50_ms": 49.47,
+        "added_p99_ms": 286.065,
+        "elapsed_s": 62.592,
+        "quic_lost": 2050
+      },
+      {
+        "cell": "r100/b256/finish-b1-rtt150/L1000T300O1000000",
+        "sent": 6000,
+        "delivered": 5996,
+        "residual": 0.000667,
+        "parity": 4803,
+        "overhead": 0.806754,
+        "added_p50_ms": 104.61,
+        "added_p99_ms": 282.952,
+        "elapsed_s": 62.594,
+        "quic_lost": 2051
+      },
+      {
+        "cell": "r100/b256/finish-b3-rtt150/L1000T300O1000000",
+        "sent": 6000,
+        "delivered": 5974,
+        "residual": 0.004333,
+        "parity": 5050,
+        "overhead": 0.848242,
+        "added_p50_ms": 83.396,
+        "added_p99_ms": 286.576,
+        "elapsed_s": 62.594,
+        "quic_lost": 2170
+      },
+      {
+        "cell": "r100/b256/finish-b5-rtt150/L1000T300O1000000",
+        "sent": 6000,
+        "delivered": 5932,
+        "residual": 0.011333,
+        "parity": 5047,
+        "overhead": 0.847738,
+        "added_p50_ms": 53.452,
+        "added_p99_ms": 287.642,
+        "elapsed_s": 62.593,
+        "quic_lost": 1945
+      },
+      {
+        "cell": "r100/b256/finish-b1-rtt300/L1000T300O1000000",
+        "sent": 6000,
+        "delivered": 5986,
+        "residual": 0.002333,
+        "parity": 4847,
+        "overhead": 0.814145,
+        "added_p50_ms": 112.774,
+        "added_p99_ms": 301.743,
+        "elapsed_s": 62.592,
+        "quic_lost": 2010
+      },
+      {
+        "cell": "r100/b256/finish-b3-rtt300/L1000T300O1000000",
+        "sent": 6000,
+        "delivered": 5895,
+        "residual": 0.0175,
+        "parity": 4992,
+        "overhead": 0.8385,
+        "added_p50_ms": 83.917,
+        "added_p99_ms": 304.859,
+        "elapsed_s": 62.592,
+        "quic_lost": 2151
+      },
+      {
+        "cell": "r100/b256/finish-b5-rtt300/L1000T300O1000000",
+        "sent": 6000,
+        "delivered": 5871,
+        "residual": 0.0215,
+        "parity": 5039,
+        "overhead": 0.846395,
+        "added_p50_ms": 64.959,
+        "added_p99_ms": 305.917,
+        "elapsed_s": 62.594,
+        "quic_lost": 1923
+      }
+    ],
+    "fec-steady": [
+      {
+        "cell": "r100/b256/finish-b1-rtt40/L1000T300O1000000",
+        "sent": 6000,
+        "delivered": 6000,
+        "residual": 0.0,
+        "parity": 4775,
+        "overhead": 0.802051,
+        "added_p50_ms": 101.424,
+        "added_p99_ms": 277.933,
+        "elapsed_s": 62.593,
+        "quic_lost": 2049
+      },
+      {
+        "cell": "r100/b256/finish-b3-rtt40/L1000T300O1000000",
+        "sent": 6000,
+        "delivered": 5952,
+        "residual": 0.008,
+        "parity": 5056,
+        "overhead": 0.84925,
+        "added_p50_ms": 75.32,
+        "added_p99_ms": 284.075,
+        "elapsed_s": 62.594,
+        "quic_lost": 2203
+      },
+      {
+        "cell": "r100/b256/finish-b5-rtt40/L1000T300O1000000",
+        "sent": 6000,
+        "delivered": 5869,
+        "residual": 0.021833,
+        "parity": 5008,
+        "overhead": 0.841187,
+        "added_p50_ms": 58.478,
+        "added_p99_ms": 297.896,
+        "elapsed_s": 62.593,
+        "quic_lost": 2015
+      },
+      {
+        "cell": "r100/b256/finish-b1-rtt150/L1000T300O1000000",
+        "sent": 6000,
+        "delivered": 6000,
+        "residual": 0.0,
+        "parity": 4797,
+        "overhead": 0.805746,
+        "added_p50_ms": 105.04,
+        "added_p99_ms": 276.664,
+        "elapsed_s": 62.593,
+        "quic_lost": 2015
+      },
+      {
+        "cell": "r100/b256/finish-b3-rtt150/L1000T300O1000000",
+        "sent": 6000,
+        "delivered": 5982,
+        "residual": 0.003,
+        "parity": 5079,
+        "overhead": 0.853113,
+        "added_p50_ms": 81.096,
+        "added_p99_ms": 284.801,
+        "elapsed_s": 62.593,
+        "quic_lost": 2192
+      },
+      {
+        "cell": "r100/b256/finish-b5-rtt150/L1000T300O1000000",
+        "sent": 6000,
+        "delivered": 5924,
+        "residual": 0.012667,
+        "parity": 5054,
+        "overhead": 0.848914,
+        "added_p50_ms": 54.686,
+        "added_p99_ms": 288.35,
+        "elapsed_s": 62.593,
+        "quic_lost": 1950
+      },
+      {
+        "cell": "r100/b256/finish-b1-rtt300/L1000T300O1000000",
+        "sent": 6000,
+        "delivered": 5965,
+        "residual": 0.005833,
+        "parity": 4765,
+        "overhead": 0.800371,
+        "added_p50_ms": 105.875,
+        "added_p99_ms": 303.641,
+        "elapsed_s": 62.595,
+        "quic_lost": 2032
+      },
+      {
+        "cell": "r100/b256/finish-b3-rtt300/L1000T300O1000000",
+        "sent": 6000,
+        "delivered": 5809,
+        "residual": 0.031833,
+        "parity": 4957,
+        "overhead": 0.832621,
+        "added_p50_ms": 85.412,
+        "added_p99_ms": 304.127,
+        "elapsed_s": 62.594,
+        "quic_lost": 2054
+      },
+      {
+        "cell": "r100/b256/finish-b5-rtt300/L1000T300O1000000",
+        "sent": 6000,
+        "delivered": 5869,
+        "residual": 0.021833,
+        "parity": 5013,
+        "overhead": 0.842027,
+        "added_p50_ms": 59.06,
+        "added_p99_ms": 467.373,
+        "elapsed_s": 62.594,
+        "quic_lost": 1870
+      }
+    ],
+    "fec-horizon": [
+      {
+        "cell": "r100/b256/finish-b1-rtt40/L1000T300O1000000",
+        "sent": 6000,
+        "delivered": 5999,
+        "residual": 0.000167,
+        "parity": 4887,
+        "overhead": 0.820863,
+        "added_p50_ms": 86.118,
+        "added_p99_ms": 273.576,
+        "elapsed_s": 62.593,
+        "quic_lost": 2064
+      },
+      {
+        "cell": "r100/b256/finish-b3-rtt40/L1000T300O1000000",
+        "sent": 6000,
+        "delivered": 5992,
+        "residual": 0.001333,
+        "parity": 5602,
+        "overhead": 0.940961,
+        "added_p50_ms": 54.444,
+        "added_p99_ms": 224.558,
+        "elapsed_s": 62.593,
+        "quic_lost": 2234
+      },
+      {
+        "cell": "r100/b256/finish-b5-rtt40/L1000T300O1000000",
+        "sent": 6000,
+        "delivered": 5962,
+        "residual": 0.006333,
+        "parity": 5495,
+        "overhead": 0.922988,
+        "added_p50_ms": 49.456,
+        "added_p99_ms": 252.258,
+        "elapsed_s": 62.594,
+        "quic_lost": 2115
+      },
+      {
+        "cell": "r100/b256/finish-b1-rtt150/L1000T300O1000000",
+        "sent": 6000,
+        "delivered": 5995,
+        "residual": 0.000833,
+        "parity": 4945,
+        "overhead": 0.830605,
+        "added_p50_ms": 82.581,
+        "added_p99_ms": 275.29,
+        "elapsed_s": 62.593,
+        "quic_lost": 2050
+      },
+      {
+        "cell": "r100/b256/finish-b3-rtt150/L1000T300O1000000",
+        "sent": 6000,
+        "delivered": 5993,
+        "residual": 0.001167,
+        "parity": 5560,
+        "overhead": 0.933906,
+        "added_p50_ms": 56.012,
+        "added_p99_ms": 252.774,
+        "elapsed_s": 62.594,
+        "quic_lost": 2237
+      },
+      {
+        "cell": "r100/b256/finish-b5-rtt150/L1000T300O1000000",
+        "sent": 6000,
+        "delivered": 5975,
+        "residual": 0.004167,
+        "parity": 5605,
+        "overhead": 0.941465,
+        "added_p50_ms": 38.041,
+        "added_p99_ms": 245.671,
+        "elapsed_s": 62.592,
+        "quic_lost": 2079
+      },
+      {
+        "cell": "r100/b256/finish-b1-rtt300/L1000T300O1000000",
+        "sent": 6000,
+        "delivered": 5974,
+        "residual": 0.004333,
+        "parity": 4894,
+        "overhead": 0.822039,
+        "added_p50_ms": 84.031,
+        "added_p99_ms": 303.29,
+        "elapsed_s": 62.594,
+        "quic_lost": 2079
+      },
+      {
+        "cell": "r100/b256/finish-b3-rtt300/L1000T300O1000000",
+        "sent": 6000,
+        "delivered": 5872,
+        "residual": 0.021333,
+        "parity": 5481,
+        "overhead": 0.920637,
+        "added_p50_ms": 63.789,
+        "added_p99_ms": 302.609,
+        "elapsed_s": 62.594,
+        "quic_lost": 2191
+      },
+      {
+        "cell": "r100/b256/finish-b5-rtt300/L1000T300O1000000",
+        "sent": 6000,
+        "delivered": 5836,
+        "residual": 0.027333,
+        "parity": 5413,
+        "overhead": 0.909215,
+        "added_p50_ms": 50.477,
+        "added_p99_ms": 303.896,
+        "elapsed_s": 62.593,
+        "quic_lost": 2003
+      }
+    ],
+    "fec-final300": [
+      {
+        "cell": "r100/b256/finish-b1-rtt300/L1000T300O1000000",
+        "sent": 6000,
+        "delivered": 5947,
+        "residual": 0.008833,
+        "parity": 5034,
+        "overhead": 0.845555,
+        "added_p50_ms": 87.185,
+        "added_p99_ms": 302.988,
+        "elapsed_s": 62.592,
+        "quic_lost": 2061
+      },
+      {
+        "cell": "r100/b256/finish-b3-rtt300/L1000T300O1000000",
+        "sent": 6000,
+        "delivered": 5961,
+        "residual": 0.0065,
+        "parity": 5513,
+        "overhead": 0.926012,
+        "added_p50_ms": 64.619,
+        "added_p99_ms": 300.718,
+        "elapsed_s": 62.592,
+        "quic_lost": 2224
+      },
+      {
+        "cell": "r100/b256/finish-b5-rtt300/L1000T300O1000000",
+        "sent": 6000,
+        "delivered": 5904,
+        "residual": 0.016,
+        "parity": 5322,
+        "overhead": 0.89393,
+        "added_p50_ms": 46.287,
+        "added_p99_ms": 301.183,
+        "elapsed_s": 62.592,
+        "quic_lost": 1993
+      }
+    ]
+  }
+}

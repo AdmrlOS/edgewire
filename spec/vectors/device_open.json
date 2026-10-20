@@ -1,0 +1,12 @@
+{
+  "version": "3.0",
+  "cases": [
+    {"name":"size_over_64KiB", "mutation":"oversize", "code":1},
+    {"name":"invalid_cbor", "mutation":"malformed", "code":1},
+    {"name":"retired_version", "mutation":"v2", "code":12},
+    {"name":"future_version", "mutation":"v4", "code":12},
+    {"name":"bad_signature", "mutation":"signature", "code":1},
+    {"name":"wrong_device", "mutation":"wrong_device", "code":1},
+    {"name":"expired_grant", "mutation":"expired", "code":2}
+  ]
+}

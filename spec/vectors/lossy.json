@@ -1,0 +1,67 @@
+{
+ "version": "3.0",
+ "cases": [
+  {
+   "name": "flow_open_lossy",
+   "spec": "reliability.md 6.1",
+   "hex": "00000071a2617469666c6f775f6f70656e69666c6f775f6f70656ea763666563a165636f646572666361756368796372656c656c6f737379666c61745f6d731828667461726765746974656c656d6574727967666c6f775f69641825676f76685f70706d1a0007a120686c6f73735f70706d1903e8"
+  },
+  {
+   "name": "flow_result_lossy",
+   "spec": "reliability.md 6.1",
+   "hex": "0000004ca261746b666c6f775f726573756c746b666c6f775f726573756c74a5626f6bf563666563a165636f646572666361756368796372656c656c6f73737964636f64650067666c6f775f69641825"
+  },
+  {
+   "name": "flow_open_rlc",
+   "spec": "reliability.md 6.1",
+   "hex": "0000006fa2617469666c6f775f6f70656e69666c6f775f6f70656ea763666563a165636f64657263726c636372656c656c6f737379666c61745f6d7319012c667461726765746974656c656d6574727967666c6f775f69641825676f76685f70706d1a000f4240686c6f73735f70706d1903e8",
+   "note": "Optional RFC8681 coefficient coder"
+  },
+  {
+   "name": "rlc_source_37_0",
+   "spec": "reliability.md 6.1",
+   "hex": "2500000000006162",
+   "note": "Source ID 0, application ab"
+  },
+  {
+   "name": "flow_stats",
+   "spec": "wire.md 6.6",
+   "hex": "0000006ca261746a666c6f775f73746174736a666c6f775f7374617473a8627278186367666c6f775f69641825686c6f73745f72617702686f627365727665641865696c6f73735f72756e7301696d61785f6275727374026977696e646f775f6d7318fa6a6c6f73745f66696e616c01"
+  },
+  {
+   "name": "notice_budget_unmet",
+   "spec": "reliability.md 6.3",
+   "hex": "0000002ea26174666e6f74696365666e6f74696365a2646b696e646c6275646765745f756e6d657467666c6f775f69641825"
+  },
+  {
+   "name": "fec2_data_37_7_0_k2",
+   "spec": "reliability.md 6.1",
+   "hex": "2500000000070002026162",
+   "note": "Cauchy body ab, k=2 m=2"
+  },
+  {
+   "name": "fec2_data_37_7_1_k2",
+   "spec": "reliability.md 6.1",
+   "hex": "2500000000070102026364",
+   "note": "Cauchy body cd, k=2 m=2"
+  },
+  {
+   "name": "fec2_parity_37_7_k2",
+   "spec": "reliability.md 6.1",
+   "hex": "25010000000700020200d229f3",
+   "note": "Cauchy row 0: inverse(64),inverse(65) over GF256/0x11d"
+  },
+  {
+   "name": "fec2_partial_37_7_actual1",
+   "spec": "reliability.md 6.1",
+   "hex": "25020000000700020201006cb9e3",
+   "note": "Partial Cauchy k=2,m=2,actual=1; virtual source 1 is zero; source 0 is ab"
+  },
+  {
+   "name": "fec2_plain_37_8",
+   "spec": "reliability.md 6.1",
+   "hex": "2500000000080000026364",
+   "note": "Cauchy unprotected body cd; m ignored with k=0"
+  }
+ ]
+}

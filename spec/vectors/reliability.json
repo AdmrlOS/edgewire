@@ -1,0 +1,55 @@
+{
+ "version": "3.0",
+ "cases": [
+  {
+   "name": "flow_open_deadline",
+   "spec": "wire.md 8.1",
+   "hex": "0000005da2617469666c6f775f6f70656e69666c6f775f6f70656ea66372656c68646561646c696e6565646c5f6d73189665646c5f7472646175746f66646c5f77696e191000667461726765746974656c656d6574727967666c6f775f69641825"
+  },
+  {
+   "name": "flow_result_deadline",
+   "spec": "wire.md 8.1",
+   "hex": "00000052a261746b666c6f775f726573756c746b666c6f775f726573756c74a6626f6bf56372656c68646561646c696e6564636f64650065646c5f7472646175746f66646c5f77696e19100067666c6f775f69641825"
+  },
+  {
+   "name": "deadline_uni_37_ab",
+   "spec": "wire.md 7.4",
+   "hex": "01256162"
+  },
+  {
+   "name": "dl_data_37_5_low3",
+   "spec": "reliability.md 5.4.1",
+   "hex": "250200000005000000036162"
+  },
+  {
+   "name": "dl_data_37_empty",
+   "spec": "reliability.md 5.4.1",
+   "hex": "25020000000000000000"
+  },
+  {
+   "name": "dl_data_37_wrap",
+   "spec": "reliability.md 5.4.1",
+   "hex": "250200000000ffffffff6162"
+  },
+  {
+   "name": "dl_ack_37_cum5_r2_3",
+   "spec": "reliability.md 5.4.1",
+   "hex": "250300000005010203"
+  },
+  {
+   "name": "dl_ack_37_cum10",
+   "spec": "reliability.md 5.4.1",
+   "hex": "25030000000a00"
+  },
+  {
+   "name": "dl_ack_37_wrap",
+   "spec": "reliability.md 5.4.1",
+   "hex": "2503ffffffff010102"
+  },
+  {
+   "name": "kick",
+   "spec": "wire.md 8.2",
+   "hex": "00"
+  }
+ ]
+}
