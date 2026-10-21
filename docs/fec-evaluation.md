@@ -45,7 +45,7 @@ virtual-time 250 ms-report harness, excluding network/control-stream delay.
 Empty reports do not imply clean traffic. Burst and loss decay by 1/8 of the
 difference per report, rather than retaining a historical maximum indefinitely.
 
-Validation artifacts: `~/.hermes/cache/scratch/edgewire-fec-v3/`. The initial full
+Validation artifacts: `<scratch>/edgewire-fec-v3/`. The initial full
 race pass succeeded, the second found an existing ACK-pressure test reading timer
 state without synchronization; the test now locks state and waits for callbacks,
 and its 50-repeat race regression passes. Final vet/race statuses are recorded
@@ -191,7 +191,7 @@ cellular/satellite hardware was tested.
 
 At code commit `cf1c4ef`, `go vet ./...` and two sequential
 `go test -race -count=1 ./...` runs exited 0. Exact output/status:
-`~/.hermes/cache/scratch/edgewire-fec/final-{vet,race-1,race-2}.{log,exit}`.
+`<scratch>/edgewire-fec/final-{vet,race-1,race-2}.{log,exit}`.
 `gofmt -l internal/session internal/path internal/testkit spec` was empty and
 `git diff --check` passed. Cauchy fuzz: 403791 executions in 15 seconds, exit 0.
 The isolated evaluation Go test passed (576 rows), Fast measurement Go test

@@ -11,7 +11,7 @@ about 79% residual loss. Coding-only performance is not an end-to-end guarantee.
 
 The executable `TestLossyMeasurements` now runs the new profiles and budgets;
 it no longer reproduces the old matrix below. Raw new logs are under
-`~/.hermes/cache/scratch/edgewire-fec/`.
+`<scratch>/edgewire-fec/`.
 
 ## Historical single-XOR phase 2b baseline
 
@@ -25,7 +25,7 @@ then waits T+300ms. Send can block under congestion, so elapsed time is also
 reported; the high-rate cells are not two-second sustained throughput claims.
 
 Run: `EW_MEASURE_LOSSY=1 go test ./internal/session -run '^TestLossyMeasurements$' -count=1 -v`.
-Raw output and actual exit status: `~/.hermes/cache/scratch/edgewire-lossy-measure-final.{log,exit}`.
+Raw output and actual exit status: `<scratch>/edgewire-lossy-measure-final.{log,exit}`.
 Source: 38b3c09 (later duration validation and first-loss reactivation do not
 change these short-run valid tuples: parity cannot switch off within two seconds).
 One run per cell; 200/4000 messages are diagnostic, not statistical proof of

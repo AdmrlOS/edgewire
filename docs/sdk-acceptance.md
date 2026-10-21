@@ -109,7 +109,7 @@ admission; the exact historical 288/400 natural-load failure was not reproduced,
 so its precise cause remains unproven. No production FEC/controller bounds were
 weakened and no claim of full loss/latency conformance is made.
 
-Local regression evidence (scratch prefix `/Users/danielward/.hermes/cache/scratch/`):
+Local regression evidence (scratch prefix `<scratch>/`):
 
 - `ew-platform-full-1/2`: two sequential uncached `go test -race -count=1 ./...`,
   both exit 0, no FAIL/race markers; source frozen at `123254b`. After the final

@@ -68,6 +68,6 @@ RLC lowers median repair delay in these cells but still misses the requested ste
 - `go vet ./... ./examples/...`: exit0; vector regeneration followed by verifying spec test: exit0; gofmt empty, diff check clean.
 - Combined FEC/Cauchy/MDS/RLC/Lossy race count50: earlier and final-source batches exit0 (`fec-final-repeat`).
 - Fast failover a/b/s,5 repetitions x zero/real latency:30 rows,30 recovered,0 died.
-- Scratch logs and exit files: `~/.hermes/cache/scratch/fec-*`. Machine-readable measurements: `fec-finish-evidence.json`.
+- Scratch logs and exit files: `<scratch>/fec-*`. Machine-readable measurements: `fec-finish-evidence.json`.
 
 No consumers synchronized, no dependencies added, no lab traffic or deployment. Public APIs additive; partial-close fec2 wire requires updated peers. Remaining work is steady residual-budget acceptance, broader RLC measurement, adversarial fuzzing, CPU profiling and proof of arbitrary-pause latency under infeasible overhead caps.

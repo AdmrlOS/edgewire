@@ -6,7 +6,7 @@ positions after a separate two-second warmup. Same command/filter on pre-headroo
 06f7950, headroom 7734269, and repair-horizon source dbe8d34. These sequential
 batches had differing concurrent local test load, so single-seed differences are
 regression signals, not causal/statistical proof. Raw logs and exact exit files:
-`~/.hermes/cache/scratch/ew-v3-remaining/fec-{before,steady,horizon}.*`.
+`<scratch>/ew-v3-remaining/fec-{before,steady,horizon}.*`.
 Machine-readable rows: `fec-steady-followup-evidence.json`.
 
 | RTT | Model | Before 06f7950 residual % | Headroom 7734269 residual % | Repair horizon residual % | Horizon overhead % |

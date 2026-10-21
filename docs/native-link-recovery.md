@@ -70,7 +70,7 @@ candidate admission's restart-time fallback is the corrected localAddrs. The
 other NewInterface calls are test fixtures and explicitly populate addresses.
 
 Validation artifacts are under
-`~/.hermes/cache/scratch/ew-native-gates/` (individual logs and exact exit files).
+`<scratch>/ew-native-gates/` (individual logs and exact exit files).
 
 Final local gates: two sequential `go test -race -count=1 ./...` runs exited 0;
 `go vet ./... ./examples/...` exited 0; combined FECOverLossyPath and

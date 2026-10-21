@@ -38,7 +38,7 @@ Raw six-row batches: scratch ew-adaptive-finish/mac.jsonl and rtt100.jsonl.
 Final source 71458c8: two sequential uncached full race suites exit0; vet exit0;
 FEC race count=50 exit0; strict Normal/High capped matrix 12 cells, zero late;
 Fast failover a/b/s x zero/real x five repetitions: 30 recovered, none died.
-Logs and exit files: ~/.hermes/cache/scratch/ew-adaptive-finish/.
+Logs and exit files: <scratch>/ew-adaptive-finish/.
 
 **Still incomplete:** SwitchConn OOB/direct-relay-direct validation, sendmmsg,
 path-change PMTU reset and mid-session MTU-drop tests, ping-under-bulk,
@@ -93,7 +93,7 @@ isolated performance ranking: Mac raw/EdgeWire medians 2008.49/1410.50 Mbit/s;
 itself ranged 270.38–524.73 Mbit/s; this sample does not establish a library
 root cause for the earlier unfavorable batch. Raw rows and failed capped stress
 rows are retained under `followup_55a50ae` in the JSON evidence. Scratch logs:
-`~/.hermes/cache/scratch/ew-v3-finish/`.
+`<scratch>/ew-v3-finish/`.
 
 **Not completed:** sendmmsg, rate/SwitchConn OOB, path-change PMTU reset,
 fixed-FEC/rate SDK overrides, ping-under-bulk/small-message/veth measurements.
@@ -259,7 +259,7 @@ scheduled 80.49 MB/s (prior 193.57/84.20; concurrent, not matched regression pro
 Remaining: no new coexistence/step-response/high-RTT sustained-load matrix,
 NIC wire-time cancellation, or production/consumer acceptance. BBR retains
 intentional short probe gain above its estimate; no fairness proof is claimed.
-Validation evidence lives in `~/.hermes/cache/scratch/qgo-fork/`.
+Validation evidence lives in `<scratch>/qgo-fork/`.
 A second sequential capped matrix on final code (`published-high/normal`)
 contains all 12 rows, again zero late. High bulk delivered 7182/7182/7200,
 Normal 4209/4237/4261; all no-bulk cells delivered 10001. This repeat did not
@@ -376,7 +376,7 @@ non-OOB path. Root one-call customer SDK remains outside this engine change.
   Frozen matrix high/normal exits 0, 12/12 strict cells. FEC race count=50:
   frozen-fec50 exit 0 (316.723s). No production code changed during frozen runs.
 - Raw rows and exit codes: `deadline-local-gates.json`. Logs/status files:
-  `~/.hermes/cache/scratch/ew-v3-finish/`. Earlier unfiltered wall stress exits 1
+  `<scratch>/ew-v3-finish/`. Earlier unfiltered wall stress exits 1
   remain acceptance limitations, even though the separate modeled gate is green.
 - Red/green packetization regression plus admission/backoff compatibility: 20 race
   repetitions pass (`accept-clocks.exit=0`). Local override focused race tests
@@ -384,7 +384,7 @@ non-OOB path. Root one-call customer SDK remains outside this engine change.
 
 ## Reproduction / artifacts
 
-Task evidence: `~/.hermes/cache/scratch/edgewire-integration/` (ephemeral).
+Task evidence: `<scratch>/edgewire-integration/` (ephemeral).
 Versioned machine-readable observations: `transport-gates.csv`,
 `transport-matrix.json`, `transport-test-evidence.json` alongside this document.
 
@@ -488,7 +488,7 @@ Five-second 5 Mbit/s FIFO, RTT40, seed42, 10001 source submissions each.
 Late means beyond D+oneway+10 ms; bulk counts include drain. Runs overlapped
 race suites, so this is smoke evidence, not precise performance ranking.
 Raw rows: `reservation-evidence.json`; scratch logs including failed attempts:
-`~/.hermes/cache/scratch/edgewire-reservation/`.
+`<scratch>/edgewire-reservation/`.
 
 | D ms | Normal delivered before / after | Late before / after | p99 ms before / after | FIFO max ms before / after | Bulk bytes before / after |
 |---:|---:|---:|---:|---:|---:|
@@ -600,7 +600,7 @@ The completed Lossy measurements remain budget failures, not acceptance.
 
 ## Integration-gap follow-up (partial; not release acceptance)
 
-Evidence: `~/.hermes/cache/scratch/edgewire-gaps/`. Failed attempts are retained.
+Evidence: `<scratch>/edgewire-gaps/`. Failed attempts are retained.
 Candidate changes: protected unknown-path prior (18% loss, mean burst 3), removal of
 an application-limited delivery-rate repair veto (shared connection pacing still
 applies), a trailing-source-rate bound on group fill, and transport context expiry

@@ -59,6 +59,6 @@ improve in low/mid-RTT burst cells after reserving repair horizon, but L=0.1% is
 not met across the matrix. RTT300 remains packetization/controller limited and
 GE5/300 worsened in the single-seed batch. No broad performance/fairness claim.
 
-Artifacts: `~/.hermes/cache/scratch/ew-v3-remaining/`; fork handoff updated at
-`~/.hermes/cache/scratch/qgo-fork/HANDOFF.md`. No device/WAN traffic, consumers,
+Artifacts: `<scratch>/ew-v3-remaining/`; fork handoff updated at
+`<scratch>/qgo-fork/HANDOFF.md`. No device/WAN traffic, consumers,
 production deployment, main update or library release tag.

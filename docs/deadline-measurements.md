@@ -8,7 +8,7 @@ EW_MEASURE_DEADLINE=1 QLOGDIR=<scratch>/edgewire-2a-qlog-089a39b go test ./inter
 EW_MEASURE_DEADLINE=1 EW_MEASURE_LOW_RTT=1 QLOGDIR=<scratch>/edgewire-2a-qlog-low-089a39b go test ./internal/session -run 'TestDeadlineMeasurements/(stream|datagram)/2000/(50|150|500)/(1|5|10)$' -v -count=1
 ```
 
-Logs and `.exit` files: `~/.hermes/cache/scratch/edgewire-2a-measure-{,low-}089a39b.*`. The two measurement matrices ran sequentially; the full 40 ms matrix did not overlap race suites. A short targeted race run overlapped the tail of the 2 ms diagnostic, so that table is supporting evidence rather than threshold calibration. JSON includes QUIC counters and per-cell qlog paths.
+Logs and `.exit` files: `<scratch>/edgewire-2a-measure-{,low-}089a39b.*`. The two measurement matrices ran sequentially; the full 40 ms matrix did not overlap race suites. A short targeted race run overlapped the tail of the 2 ms diagnostic, so that table is supporting evidence rather than threshold calibration. JSON includes QUIC counters and per-cell qlog paths.
 
 ## 40 ms RTT: full matrix
 

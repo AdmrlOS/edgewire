@@ -42,7 +42,7 @@ Cauchy close uses a new fec2 kind requiring updated peers. No deployment.
 | Remaining | SwitchConn OOB, actual Linux cap ECN/GSO validation, sendmmsg, path-swap/mid-session PMTU, ping/small-message/veth measurements remain open |
 
 See latest transport-evaluation.md section. New raw evidence and exit files are
-in ~/.hermes/cache/scratch/ew-adaptive-finish/. JSON evidence insertion was blocked
+in <scratch>/ew-adaptive-finish/. JSON evidence insertion was blocked
 by tool approval and was not performed. No fork change, devices or deployment.
 Earlier ledger entries below are historical and do not supersede this section.
 
@@ -254,7 +254,7 @@ fork or module-cache modification was made.
 
 At code commit `7ce04c4`, `go vet ./...` and two sequential uncached
 `go test -race -count=1 ./...` runs all exited 0. Exact output and status files:
-`~/.hermes/cache/scratch/edgewire-lossy-final-{vet,race1,race2}.{log,exit}`.
+`<scratch>/edgewire-lossy-final-{vet,race1,race2}.{log,exit}`.
 Targeted Lossy tests passed ten race repetitions after the final controller fix.
 The first two race attempts failed on unsynchronized test observations of future
 gap-timer callbacks; those logs are retained as `edgewire-lossy-race{1,2}`.
@@ -360,7 +360,7 @@ Both were fixed in `54f1aa3`; the two regressions pass five race repetitions.
 Those failed logs are retained, not replaced by the later verification runs.
 Final validation at `54f1aa3`: `go vet ./...` exited 0; two sequential uncached
 `go test -race -count=1 ./...` runs both exited 0. Logs and exact exit statuses:
-`~/.hermes/cache/scratch/edgewire-2a-verified-{vet,race1,race2}.{log,exit}`.
+`<scratch>/edgewire-2a-verified-{vet,race1,race2}.{log,exit}`.
 The new deterministic/cancellation tests also passed 20 race repetitions
 (`edgewire-2a-deterministic-repeat`, exit 0). `gofmt -l internal/session
 internal/forward` is empty and `git diff --check` passes. Only documentation

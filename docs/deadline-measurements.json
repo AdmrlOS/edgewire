@@ -19,7 +19,7 @@
         "bytes_lost": 0.0,
         "elapsed_s": 2.24
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-089a39b/c7f2854369cde0563a35544f6a_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-089a39b/c7f2854369cde0563a35544f6a_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:05:48.265895+11:00",
       "cwnd_median": 38400,
       "inflight_median": 1354
@@ -42,7 +42,7 @@
         "bytes_lost": 903.0,
         "elapsed_s": 2.24
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-089a39b/bf09beedbd495071_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-089a39b/bf09beedbd495071_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:05:50.639056+11:00",
       "cwnd_median": 26880.0,
       "inflight_median": 1529.0
@@ -65,7 +65,7 @@
         "bytes_lost": 2291.0,
         "elapsed_s": 2.24
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-089a39b/b63b22169c427230bed11236e23372_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-089a39b/b63b22169c427230bed11236e23372_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:05:53.015639+11:00",
       "cwnd_median": 6000.0,
       "inflight_median": 1506.0
@@ -88,7 +88,7 @@
         "bytes_lost": 7813.0,
         "elapsed_s": 2.24
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-089a39b/dac671ed7dfe63c8315a54ce60334b_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-089a39b/dac671ed7dfe63c8315a54ce60334b_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:05:55.388437+11:00",
       "cwnd_median": 5175,
       "inflight_median": 1526
@@ -111,7 +111,7 @@
         "bytes_lost": 0.0,
         "elapsed_s": 2.34
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-089a39b/cc32a45c3d373767f438fe2b0a53_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-089a39b/cc32a45c3d373767f438fe2b0a53_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:05:57.7615+11:00",
       "cwnd_median": 38400,
       "inflight_median": 1520
@@ -134,7 +134,7 @@
         "bytes_lost": 617.0,
         "elapsed_s": 2.34
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-089a39b/ac46d61ba52fb09d8c4fc708cecf2392bff152_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-089a39b/ac46d61ba52fb09d8c4fc708cecf2392bff152_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:06:00.232894+11:00",
       "cwnd_median": 26880,
       "inflight_median": 1497
@@ -157,7 +157,7 @@
         "bytes_lost": 2624.0,
         "elapsed_s": 2.34
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-089a39b/7c242fc120a988b5eb99c3eead31_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-089a39b/7c242fc120a988b5eb99c3eead31_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:06:02.706197+11:00",
       "cwnd_median": 6400.0,
       "inflight_median": 1529.0
@@ -180,7 +180,7 @@
         "bytes_lost": 6336.0,
         "elapsed_s": 2.34
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-089a39b/776ae0f91ffb12536284089905_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-089a39b/776ae0f91ffb12536284089905_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:06:05.173462+11:00",
       "cwnd_median": 5680,
       "inflight_median": 1513
@@ -203,7 +203,7 @@
         "bytes_lost": 0.0,
         "elapsed_s": 2.69
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-089a39b/254a52dcf36ec76ff2a594899a90215e7c_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-089a39b/254a52dcf36ec76ff2a594899a90215e7c_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:06:07.642972+11:00",
       "cwnd_median": 38400.0,
       "inflight_median": 1390.5
@@ -226,7 +226,7 @@
         "bytes_lost": 582.0,
         "elapsed_s": 2.69
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-089a39b/6dfdbe0c3371959d123d573b8c40_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-089a39b/6dfdbe0c3371959d123d573b8c40_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:06:10.464997+11:00",
       "cwnd_median": 26880,
       "inflight_median": 1450
@@ -249,7 +249,7 @@
         "bytes_lost": 2764.0,
         "elapsed_s": 2.692
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-089a39b/ea937f1f86aa339dca7c_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-089a39b/ea937f1f86aa339dca7c_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:06:13.286259+11:00",
       "cwnd_median": 6453,
       "inflight_median": 1490
@@ -272,7 +272,7 @@
         "bytes_lost": 8229.0,
         "elapsed_s": 2.69
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-089a39b/9c50dff4f754730e_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-089a39b/9c50dff4f754730e_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:06:16.105331+11:00",
       "cwnd_median": 5319,
       "inflight_median": 1583
@@ -295,7 +295,7 @@
         "bytes_lost": 0.0,
         "elapsed_s": 2.25
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-089a39b/cd11f0b7dafae924b873d5e23248_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-089a39b/cd11f0b7dafae924b873d5e23248_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:06:18.921019+11:00",
       "cwnd_median": 58800,
       "inflight_median": 25804
@@ -318,7 +318,7 @@
         "bytes_lost": 9639.0,
         "elapsed_s": 2.25
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-089a39b/f9769e69cdb77fa7846090da731d1eaecabf1465_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-089a39b/f9769e69cdb77fa7846090da731d1eaecabf1465_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:06:21.304944+11:00",
       "cwnd_median": 24322.0,
       "inflight_median": 23429.5
@@ -341,7 +341,7 @@
         "bytes_lost": 24443.0,
         "elapsed_s": 2.25
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-089a39b/f82d73e443a2b3ac1a6bfed55676bcfe9d314a_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-089a39b/f82d73e443a2b3ac1a6bfed55676bcfe9d314a_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:06:23.684843+11:00",
       "cwnd_median": 11046.0,
       "inflight_median": 8918.5
@@ -364,7 +364,7 @@
         "bytes_lost": 42016.0,
         "elapsed_s": 2.25
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-089a39b/8a437af85494e1c218b8ad39a0ffa9d88f_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-089a39b/8a437af85494e1c218b8ad39a0ffa9d88f_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:06:26.05849+11:00",
       "cwnd_median": 6607,
       "inflight_median": 5563
@@ -387,7 +387,7 @@
         "bytes_lost": 0.0,
         "elapsed_s": 2.35
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-089a39b/ee4c7158d8dfc4af_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-089a39b/ee4c7158d8dfc4af_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:06:28.4321+11:00",
       "cwnd_median": 52800.0,
       "inflight_median": 25819.0
@@ -410,7 +410,7 @@
         "bytes_lost": 10983.0,
         "elapsed_s": 2.35
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-089a39b/83be9306d8a17465_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-089a39b/83be9306d8a17465_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:06:30.909425+11:00",
       "cwnd_median": 21883.0,
       "inflight_median": 20887.0
@@ -433,7 +433,7 @@
         "bytes_lost": 25070.0,
         "elapsed_s": 2.35
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-089a39b/456a3a9f420db8513e477f1dcc8b36120ce5d5_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-089a39b/456a3a9f420db8513e477f1dcc8b36120ce5d5_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:06:33.386575+11:00",
       "cwnd_median": 10896.0,
       "inflight_median": 8752.0
@@ -456,7 +456,7 @@
         "bytes_lost": 45769.0,
         "elapsed_s": 2.35
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-089a39b/f671492c1651ae9b1fd68c0ddaf49a_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-089a39b/f671492c1651ae9b1fd68c0ddaf49a_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:06:35.862651+11:00",
       "cwnd_median": 6486,
       "inflight_median": 5521
@@ -479,7 +479,7 @@
         "bytes_lost": 0.0,
         "elapsed_s": 2.7
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-089a39b/2c4a73ac9b169a65_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-089a39b/2c4a73ac9b169a65_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:06:38.335963+11:00",
       "cwnd_median": 52800.0,
       "inflight_median": 25762.0
@@ -502,7 +502,7 @@
         "bytes_lost": 13184.0,
         "elapsed_s": 2.7
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-089a39b/36b868ef8544005f6fbdc459c960_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-089a39b/36b868ef8544005f6fbdc459c960_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:06:41.165271+11:00",
       "cwnd_median": 25824,
       "inflight_median": 23345
@@ -525,7 +525,7 @@
         "bytes_lost": 29978.0,
         "elapsed_s": 2.7
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-089a39b/93277ea27956414f3374f4b7956577_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-089a39b/93277ea27956414f3374f4b7956577_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:06:43.994669+11:00",
       "cwnd_median": 9453.0,
       "inflight_median": 7547.0
@@ -548,7 +548,7 @@
         "bytes_lost": 34594.0,
         "elapsed_s": 2.7
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-089a39b/b537b11b109c403836_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-089a39b/b537b11b109c403836_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:06:46.821367+11:00",
       "cwnd_median": 6535.0,
       "inflight_median": 5528.5
@@ -571,7 +571,7 @@
         "bytes_lost": 0.0,
         "elapsed_s": 2.24
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-089a39b/998cccfde979a95561_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-089a39b/998cccfde979a95561_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:06:49.648439+11:00",
       "cwnd_median": 38400,
       "inflight_median": 1460
@@ -594,7 +594,7 @@
         "bytes_lost": 0.0,
         "elapsed_s": 2.24
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-089a39b/f948dcae89c3b42d_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-089a39b/f948dcae89c3b42d_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:06:52.013237+11:00",
       "cwnd_median": 38400.0,
       "inflight_median": 1460.0
@@ -617,7 +617,7 @@
         "bytes_lost": 2336.0,
         "elapsed_s": 2.24
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-089a39b/2e1e19203905aea7c12bccc0e6baa440604c_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-089a39b/2e1e19203905aea7c12bccc0e6baa440604c_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:06:54.378701+11:00",
       "cwnd_median": 18816.0,
       "inflight_median": 1460.0
@@ -640,7 +640,7 @@
         "bytes_lost": 7300.0,
         "elapsed_s": 2.24
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-089a39b/bfd336d5a8993824d9fe6a25_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-089a39b/bfd336d5a8993824d9fe6a25_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:06:56.744361+11:00",
       "cwnd_median": 5844,
       "inflight_median": 1460
@@ -663,7 +663,7 @@
         "bytes_lost": 0.0,
         "elapsed_s": 2.34
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-089a39b/37138233120f2d23d12469cdd9_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-089a39b/37138233120f2d23d12469cdd9_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:06:59.108323+11:00",
       "cwnd_median": 38400.0,
       "inflight_median": 1460.0
@@ -686,7 +686,7 @@
         "bytes_lost": 292.0,
         "elapsed_s": 2.34
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-089a39b/7d1a6591c61960d30d_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-089a39b/7d1a6591c61960d30d_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:07:01.573847+11:00",
       "cwnd_median": 26880,
       "inflight_median": 1460
@@ -709,7 +709,7 @@
         "bytes_lost": 2336.0,
         "elapsed_s": 2.34
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-089a39b/b88d24d2e7a18f9b7e138e72d114cfa2aacdd6e4_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-089a39b/b88d24d2e7a18f9b7e138e72d114cfa2aacdd6e4_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:07:04.037483+11:00",
       "cwnd_median": 18816,
       "inflight_median": 1460
@@ -732,7 +732,7 @@
         "bytes_lost": 6424.0,
         "elapsed_s": 2.34
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-089a39b/d4a54a65b518c15099c9ceb3b61b43_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-089a39b/d4a54a65b518c15099c9ceb3b61b43_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:07:06.503951+11:00",
       "cwnd_median": 6453.0,
       "inflight_median": 1752.0
@@ -755,7 +755,7 @@
         "bytes_lost": 0.0,
         "elapsed_s": 2.69
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-089a39b/ee14a97e814b74ea7ca95c_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-089a39b/ee14a97e814b74ea7ca95c_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:07:08.967527+11:00",
       "cwnd_median": 38400.0,
       "inflight_median": 1460.0
@@ -778,7 +778,7 @@
         "bytes_lost": 876.0,
         "elapsed_s": 2.69
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-089a39b/c1a22651d38ae0ed0b2abe_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-089a39b/c1a22651d38ae0ed0b2abe_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:07:11.785836+11:00",
       "cwnd_median": 18816,
       "inflight_median": 1460
@@ -801,7 +801,7 @@
         "bytes_lost": 2336.0,
         "elapsed_s": 2.69
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-089a39b/47503bc95bb12a929460cbf828_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-089a39b/47503bc95bb12a929460cbf828_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:07:14.601439+11:00",
       "cwnd_median": 18816,
       "inflight_median": 1752
@@ -824,7 +824,7 @@
         "bytes_lost": 5548.0,
         "elapsed_s": 2.69
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-089a39b/e8b983ffc4aefb3bedaaa0442dc6_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-089a39b/e8b983ffc4aefb3bedaaa0442dc6_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:07:17.415141+11:00",
       "cwnd_median": 5717.0,
       "inflight_median": 1752.0
@@ -847,7 +847,7 @@
         "bytes_lost": 0.0,
         "elapsed_s": 2.25
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-089a39b/8856221cf5f0efd532dfd17027488492_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-089a39b/8856221cf5f0efd532dfd17027488492_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:07:20.229668+11:00",
       "cwnd_median": 49200,
       "inflight_median": 23652
@@ -870,7 +870,7 @@
         "bytes_lost": 9052.0,
         "elapsed_s": 2.25
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-089a39b/58ff818450ba4d4412506e7e7ebb7b_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-089a39b/58ff818450ba4d4412506e7e7ebb7b_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:07:22.60608+11:00",
       "cwnd_median": 20727.0,
       "inflight_median": 19856.0
@@ -893,7 +893,7 @@
         "bytes_lost": 25404.0,
         "elapsed_s": 2.25
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-089a39b/408575a550f5676bd1d0ce2b9f01176fc006e287_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-089a39b/408575a550f5676bd1d0ce2b9f01176fc006e287_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:07:24.980765+11:00",
       "cwnd_median": 10024.0,
       "inflight_median": 7307.0
@@ -916,7 +916,7 @@
         "bytes_lost": 34172.0,
         "elapsed_s": 2.25
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-089a39b/a9c008412b26ba667e_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-089a39b/a9c008412b26ba667e_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:07:27.354419+11:00",
       "cwnd_median": 5880.0,
       "inflight_median": 3796.0
@@ -939,7 +939,7 @@
         "bytes_lost": 0.0,
         "elapsed_s": 2.35
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-089a39b/8d26f9d06808fd76de9d83ec5ae56a38f749_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-089a39b/8d26f9d06808fd76de9d83ec5ae56a38f749_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:07:29.731824+11:00",
       "cwnd_median": 51600.0,
       "inflight_median": 23652.0
@@ -962,7 +962,7 @@
         "bytes_lost": 9928.0,
         "elapsed_s": 2.35
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-089a39b/5b7caad2be2950846b64c97e4182a59b3c121d6e_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-089a39b/5b7caad2be2950846b64c97e4182a59b3c121d6e_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:07:32.209237+11:00",
       "cwnd_median": 19036.0,
       "inflight_median": 17822.0
@@ -985,7 +985,7 @@
         "bytes_lost": 22192.0,
         "elapsed_s": 2.35
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-089a39b/658882a4e9210cccba5d8e41259c0d2e8378aa_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-089a39b/658882a4e9210cccba5d8e41259c0d2e8378aa_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:07:34.685924+11:00",
       "cwnd_median": 7437.0,
       "inflight_median": 5548.0
@@ -1008,7 +1008,7 @@
         "bytes_lost": 38552.0,
         "elapsed_s": 2.35
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-089a39b/76d2c4aa841e4952_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-089a39b/76d2c4aa841e4952_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:07:37.159261+11:00",
       "cwnd_median": 6235,
       "inflight_median": 4380
@@ -1031,7 +1031,7 @@
         "bytes_lost": 0.0,
         "elapsed_s": 2.7
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-089a39b/3a48ffe0164d4cd1d564_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-089a39b/3a48ffe0164d4cd1d564_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:07:39.632171+11:00",
       "cwnd_median": 49200.0,
       "inflight_median": 23652.0
@@ -1054,7 +1054,7 @@
         "bytes_lost": 11388.0,
         "elapsed_s": 2.7
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-089a39b/33f20334b8e9e3d5f8dfcff3da426d1415c35920_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-089a39b/33f20334b8e9e3d5f8dfcff3da426d1415c35920_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:07:42.456304+11:00",
       "cwnd_median": 21343,
       "inflight_median": 19856
@@ -1077,7 +1077,7 @@
         "bytes_lost": 32418.0,
         "elapsed_s": 2.7
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-089a39b/7a35ced300077aaa8508e4334c3f7faed613_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-089a39b/7a35ced300077aaa8508e4334c3f7faed613_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:07:45.282376+11:00",
       "cwnd_median": 8668,
       "inflight_median": 6716
@@ -1100,7 +1100,7 @@
         "bytes_lost": 44406.0,
         "elapsed_s": 2.7
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-089a39b/60b67707c150a4c6184d515c_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-089a39b/60b67707c150a4c6184d515c_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:07:48.105376+11:00",
       "cwnd_median": 7415.0,
       "inflight_median": 5256.0
@@ -1125,7 +1125,7 @@
         "bytes_lost": 14576.0,
         "elapsed_s": 2.25
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-low-089a39b/8d3e9b6f9a566759_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-low-089a39b/8d3e9b6f9a566759_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:07:51.928437+11:00",
       "cwnd_median": 5654.0,
       "inflight_median": 1547.0
@@ -1148,7 +1148,7 @@
         "bytes_lost": 64354.0,
         "elapsed_s": 2.25
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-low-089a39b/518b9f5e6fb13d66ba185387_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-low-089a39b/518b9f5e6fb13d66ba185387_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:07:54.191854+11:00",
       "cwnd_median": 5362.0,
       "inflight_median": 1559.0
@@ -1171,7 +1171,7 @@
         "bytes_lost": 138824.0,
         "elapsed_s": 2.25
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-low-089a39b/a8e44585b87cb6ca06a5b7_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-low-089a39b/a8e44585b87cb6ca06a5b7_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:07:56.4588+11:00",
       "cwnd_median": 4327,
       "inflight_median": 1579
@@ -1194,7 +1194,7 @@
         "bytes_lost": 12123.0,
         "elapsed_s": 2.35
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-low-089a39b/596e0a3d933fff682ea31890a81d38e8_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-low-089a39b/596e0a3d933fff682ea31890a81d38e8_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:07:58.723204+11:00",
       "cwnd_median": 5662,
       "inflight_median": 1564
@@ -1217,7 +1217,7 @@
         "bytes_lost": 64644.0,
         "elapsed_s": 2.35
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-low-089a39b/acc35ba5929fefa80451e0fbababa3e33e_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-low-089a39b/acc35ba5929fefa80451e0fbababa3e33e_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:08:01.085995+11:00",
       "cwnd_median": 5526,
       "inflight_median": 1569
@@ -1240,7 +1240,7 @@
         "bytes_lost": 140618.0,
         "elapsed_s": 2.35
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-low-089a39b/2e119fa2388cb184dc4e77382ec5d4a06b_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-low-089a39b/2e119fa2388cb184dc4e77382ec5d4a06b_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:08:03.449425+11:00",
       "cwnd_median": 4350,
       "inflight_median": 1593
@@ -1263,7 +1263,7 @@
         "bytes_lost": 12621.0,
         "elapsed_s": 2.7
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-low-089a39b/739294cde10117264b07f6_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-low-089a39b/739294cde10117264b07f6_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:08:05.811419+11:00",
       "cwnd_median": 5824.0,
       "inflight_median": 1554.0
@@ -1286,7 +1286,7 @@
         "bytes_lost": 71188.0,
         "elapsed_s": 2.7
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-low-089a39b/8443421dd8da729f_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-low-089a39b/8443421dd8da729f_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:08:08.522045+11:00",
       "cwnd_median": 5428,
       "inflight_median": 1564
@@ -1309,7 +1309,7 @@
         "bytes_lost": 137977.0,
         "elapsed_s": 2.7
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-low-089a39b/916f8f9122782b4769461ee942da534e02d58ab5_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-low-089a39b/916f8f9122782b4769461ee942da534e02d58ab5_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:08:11.234331+11:00",
       "cwnd_median": 4286,
       "inflight_median": 1590
@@ -1332,7 +1332,7 @@
         "bytes_lost": 10512.0,
         "elapsed_s": 2.25
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-low-089a39b/456c7fb605bbcea1964f88f0_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-low-089a39b/456c7fb605bbcea1964f88f0_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:08:13.946902+11:00",
       "cwnd_median": 6453.0,
       "inflight_median": 1460.0
@@ -1355,7 +1355,7 @@
         "bytes_lost": 56070.0,
         "elapsed_s": 2.25
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-low-089a39b/86f530eb3e0c98f7993d_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-low-089a39b/86f530eb3e0c98f7993d_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:08:16.207921+11:00",
       "cwnd_median": 5823,
       "inflight_median": 1460
@@ -1378,7 +1378,7 @@
         "bytes_lost": 131400.0,
         "elapsed_s": 2.25
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-low-089a39b/0acf17356b9c52f88f0c558bea27bdb8_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-low-089a39b/0acf17356b9c52f88f0c558bea27bdb8_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:08:18.467618+11:00",
       "cwnd_median": 4681,
       "inflight_median": 1752
@@ -1401,7 +1401,7 @@
         "bytes_lost": 13432.0,
         "elapsed_s": 2.35
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-low-089a39b/22b61fedffdbfc3dc8288a82_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-low-089a39b/22b61fedffdbfc3dc8288a82_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:08:20.727951+11:00",
       "cwnd_median": 7718,
       "inflight_median": 1752
@@ -1424,7 +1424,7 @@
         "bytes_lost": 61028.0,
         "elapsed_s": 2.35
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-low-089a39b/193352520a0bad145a647b33_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-low-089a39b/193352520a0bad145a647b33_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:08:23.091028+11:00",
       "cwnd_median": 5744,
       "inflight_median": 1460
@@ -1447,7 +1447,7 @@
         "bytes_lost": 167368.0,
         "elapsed_s": 2.35
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-low-089a39b/62511262e6331cdf402829_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-low-089a39b/62511262e6331cdf402829_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:08:25.454319+11:00",
       "cwnd_median": 5193.0,
       "inflight_median": 2044.0
@@ -1470,7 +1470,7 @@
         "bytes_lost": 14600.0,
         "elapsed_s": 2.7
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-low-089a39b/3a469999f2ea949cf5_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-low-089a39b/3a469999f2ea949cf5_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:08:27.815591+11:00",
       "cwnd_median": 6398.0,
       "inflight_median": 1460.0
@@ -1493,7 +1493,7 @@
         "bytes_lost": 68620.0,
         "elapsed_s": 2.7
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-low-089a39b/afa5b859066b70be36_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-low-089a39b/afa5b859066b70be36_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:08:30.524718+11:00",
       "cwnd_median": 5766,
       "inflight_median": 1460
@@ -1516,7 +1516,7 @@
         "bytes_lost": 134320.0,
         "elapsed_s": 2.7
       },
-      "qlog": "/Users/danielward/.hermes/cache/scratch/edgewire-2a-qlog-low-089a39b/8ffdb6335070a8298f53536344_client.sqlog",
+      "qlog": "<scratch>/edgewire-2a-qlog-low-089a39b/8ffdb6335070a8298f53536344_client.sqlog",
       "qlog_wallclock": "2026-10-17T20:08:33.234408+11:00",
       "cwnd_median": 4671.0,
       "inflight_median": 1752.0
