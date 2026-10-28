@@ -26,6 +26,7 @@ type frameSorterEntry struct {
 }
 
 type frameSorter struct {
+	maxGaps int
 	queue   map[protocol.ByteCount]frameSorterEntry
 	readPos protocol.ByteCount
 	gaps    *list.List[byteInterval]
@@ -169,7 +170,7 @@ func (s *frameSorter) push(data []byte, offset protocol.ByteCount, doneCb func()
 		}
 	}
 
-	if s.gaps.Len() > protocol.MaxStreamFrameSorterGaps {
+	if s.gaps.Len() > max(protocol.MaxStreamFrameSorterGaps, s.maxGaps) {
 		return errors.New("too many gaps in received data")
 	}
 

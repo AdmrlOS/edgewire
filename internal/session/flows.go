@@ -101,12 +101,24 @@ func (f *flow) Send(p []byte) (err error) {
 		return net.ErrClosed
 	default:
 	}
-	if !f.c.sched.offer(&f.ent, len(p)+10) {
+	admitted := true
+	if f.latency > 0 {
+		admitted = f.c.sched.offerLossy(&f.ent, deadlineWireBytes(len(p)), f.latency)
+	} else {
+		admitted = f.c.sched.offer(&f.ent, deadlineWireBytes(len(p)))
+	}
+	if !admitted {
+		if trace := f.c.cfg.lossyTrace; trace != nil {
+			trace("admission_drop", p, time.Now())
+		}
 		return nil
 	}
 	t, ok := f.c.sched.admitDatagram(&f.ent, f.prio, len(p), f.done)
 	defer t.end()
 	if !ok {
+		if trace := f.c.cfg.lossyTrace; trace != nil {
+			trace("scheduler_drop", p, time.Now())
+		}
 		return nil // over budget: dropped before any transmission, never billed
 	}
 	if f.metered {
@@ -149,6 +161,7 @@ func (f *flow) enableFEC(spec FECSpec, window time.Duration) error {
 			}
 		},
 		func() { f.c.fecRecov.Add(1) }, func(n int) { f.c.fecLost.Add(uint64(n)) }) // #nosec G115 -- n > 0
+	rx.unordered = spec.Unordered
 	f.fmu.Lock()
 	f.tx, f.rx = newFECTx(spec.K, coder), rx
 	f.fmu.Unlock()
@@ -315,7 +328,7 @@ func (c *Conn) OpenFlow(ctx context.Context, target string, opts ...FlowOption) 
 			if open.FEC != nil && open.FEC.Coder != "" {
 				coder = open.FEC.Coder
 			}
-			if r.FEC == nil || r.FEC.Coder != coder {
+			if r.FEC == nil || r.FEC.Coder != coder || r.FEC.Unordered != (open.FEC != nil && open.FEC.Unordered) {
 				undo()
 				_ = c.writeCtrl(Msg{T: MsgFlowClose, FlowID: id})
 				return nil, &Error{RelUnsupported, "lossy coder"}
@@ -365,7 +378,7 @@ func (r *FlowRequest) Accept() (Flow, error) {
 		}
 		if r.lossy != nil {
 			f.enableLossy(*r.lossy)
-			res.FEC = &FECSpec{Coder: "cauchy"}
+			res.FEC = &FECSpec{Coder: "cauchy", Unordered: r.lossy.FEC != nil && r.lossy.FEC.Unordered}
 			if r.lossy.FEC != nil && r.lossy.FEC.Coder != "" {
 				res.FEC.Coder = r.lossy.FEC.Coder
 			}

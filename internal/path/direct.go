@@ -41,19 +41,9 @@ unwrapped:
 	if !ok || m == nil || p.sockets == nil {
 		return c
 	}
-	if !p.wasConnected() {
-		select {
-		case <-p.connected:
-		case <-p.closed:
+	if !p.wasConnected() && !p.useValidPair() {
+		if err := p.WaitValid(ctx, 10*time.Second); err != nil {
 			return c
-		case <-ctx.Done():
-			return c
-		case <-time.After(10 * time.Second):
-			return c
-		}
-		// Pion queues state and pair callbacks independently.
-		if pair, err := p.agent.GetSelectedCandidatePair(); err == nil && pair != nil {
-			p.storePair(pair.Local, pair.Remote)
 		}
 	}
 	if q := p.directConn(m); q != nil {

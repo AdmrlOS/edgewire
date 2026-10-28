@@ -127,6 +127,9 @@ type sentPacketHandler struct {
 	// The alarm timeout
 	alarm alarmTimer
 
+	// number of ack-eliciting packets sent, used to choose an ACK frequency to request (CongestionInfo)
+	ackElicitingPacketsSent uint64
+
 	enableECN  bool
 	ecnTracker ecnHandler
 
@@ -233,6 +236,15 @@ func (h *sentPacketHandler) removeFromBytesInFlight(p *packet) {
 	}
 }
 
+func (h *sentPacketHandler) retirePacket(pn protocol.PacketNumber, p *packet) {
+	// The pre-removal flight flag proves this send reached the controller.
+	if p.includedInBytesInFlight && !p.isPathProbePacket {
+		if c := congestion.PacketRetirementHandlerFor(h.congestion); c != nil {
+			c.OnPacketRetired(int64(pn))
+		}
+	}
+}
+
 func (h *sentPacketHandler) DropPackets(encLevel protocol.EncryptionLevel, now monotime.Time) {
 	if encLevel == protocol.Encryption1RTT {
 		panic(fmt.Sprintf("Cannot drop keys for encryption level %s", encLevel))
@@ -259,6 +271,7 @@ func (h *sentPacketHandler) DropPackets(encLevel protocol.EncryptionLevel, now m
 		if p.EncryptionLevel != encLevel {
 			continue
 		}
+		h.retirePacket(pn, p)
 		h.removeFromBytesInFlight(p)
 		h.hist.Remove(pn)
 	}
@@ -348,6 +361,7 @@ func (h *sentPacketHandler) SentPacket(
 		return
 	}
 	if isAckEliciting {
+		h.ackElicitingPacketsSent++
 		pnSpace.lastAckElicitingPacketTime = t
 		h.bytesInFlight += size
 		p.includedInBytesInFlight = true
@@ -979,6 +993,9 @@ func (h *sentPacketHandler) detectLostPackets(now monotime.Time, encLevel protoc
 			if p.Outstanding() && space == protocol.PacketNumberSpaceAppData {
 				h.lostPackets.Add(pn, p.SendTime)
 			}
+			if p.IsPathMTUProbePacket {
+				h.retirePacket(pn, p)
+			}
 			h.hist.DeclareLost(pn)
 			if !p.isPathProbePacket && p.IsAckEliciting() {
 				h.connStats.PacketsLost.Add(1)
@@ -1188,6 +1205,7 @@ func (h *sentPacketHandler) QueueProbePacket(space protocol.PacketNumberSpace) b
 	// TODO: don't declare the packet lost here.
 	// Keep track of acknowledged frames instead.
 	// Call DeclareLost before queueFramesForRetransmission, which clears the packet's frames.
+	h.retirePacket(pn, p)
 	h.hist.DeclareLost(pn)
 	h.removeFromBytesInFlight(p)
 	h.queueFramesForRetransmission(p)
@@ -1216,7 +1234,8 @@ func (h *sentPacketHandler) ResetForRetry(now monotime.Time) {
 	h.bytesInFlight = 0
 	var firstPacketSendTime monotime.Time
 	// Only Initial and 0-RTT packets can have been sent before a Retry.
-	for _, p := range h.hist.Packets() {
+	for pn, p := range h.hist.Packets() {
+		h.retirePacket(pn, p)
 		if p.EncryptionLevel == protocol.EncryptionInitial && firstPacketSendTime.IsZero() {
 			firstPacketSendTime = p.SendTime
 		}
@@ -1265,6 +1284,7 @@ func (h *sentPacketHandler) MigratedPath(now monotime.Time, initialMaxDatagramSi
 		if p.EncryptionLevel.PacketNumberSpace() != protocol.PacketNumberSpaceAppData {
 			continue
 		}
+		h.retirePacket(pn, p)
 		h.hist.DeclareLost(pn)
 		if !p.isPathProbePacket {
 			h.removeFromBytesInFlight(p)
@@ -1290,6 +1310,23 @@ func (h *sentPacketHandler) MigratedPath(now monotime.Time, initialMaxDatagramSi
 	}
 	h.qlogRecoveryParametersSet(true)
 	h.setLossDetectionTimer(now)
+}
+
+// CongestionInfo exposes the congestion window and phase, used to choose an ACK frequency to request from the peer.
+func (h *sentPacketHandler) CongestionInfo() CongestionInfo {
+	return CongestionInfo{
+		CongestionWindow:        h.congestion.GetCongestionWindow(),
+		InSlowStart:             h.congestion.InSlowStart(),
+		InRecovery:              h.congestion.InRecovery(),
+		AckElicitingPacketsSent: h.ackElicitingPacketsSent,
+	}
+}
+
+// CongestionInfo is a snapshot of the sender's state, see sentPacketHandler.CongestionInfo.
+type CongestionInfo struct {
+	CongestionWindow        protocol.ByteCount
+	InSlowStart, InRecovery bool
+	AckElicitingPacketsSent uint64
 }
 
 // OnAppLimited reports that packetization ran out of application data.

@@ -75,7 +75,11 @@ func (p *pooled) open(ctx context.Context, o Options) (*Conn, error) {
 			}
 			opts = append(opts, session.WithDeadline(r.duration, tr, 0))
 		} else {
-			opts = append(opts, session.WithLossyCoder(uint32(r.loss*1e6), r.duration, uint32(r.overhead*1e6), r.coder))
+			if r.unordered {
+				opts = append(opts, session.WithLossyUnordered(uint32(r.loss*1e6), r.duration, uint32(r.overhead*1e6), r.coder))
+			} else {
+				opts = append(opts, session.WithLossyCoder(uint32(r.loss*1e6), r.duration, uint32(r.overhead*1e6), r.coder))
+			}
 		}
 		c.flow, err = p.s.OpenFlow(ctx, o.Service, opts...)
 	}

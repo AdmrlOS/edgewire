@@ -216,6 +216,9 @@ type Conn struct {
 
 	peerParams *wire.TransportParameters
 
+	// state of the ACK frequency extension (see ack_frequency.go)
+	ackFrequency ackFrequencySender
+
 	timer *time.Timer
 	// keepAlivePingSent stores whether a keep alive PING is in flight.
 	// It is reset as soon as we receive a packet from the peer.
@@ -313,7 +316,9 @@ var newConnection = func(
 		connIDGenerator,
 	)
 	s.preSetup()
-	s.rttStats.SetInitialRTT(rtt)
+	if conf.InitialRTT == 0 || rtt > 0 {
+		s.rttStats.SetInitialRTT(rtt)
+	}
 	s.sentPacketHandler = ackhandler.NewSentPacketHandler(
 		0,
 		s.config.initialPacketSize(),
@@ -351,6 +356,10 @@ var newConnection = func(
 		InitialSourceConnectionID: srcConnID,
 		RetrySourceConnectionID:   retrySrcConnID,
 		EnableResetStreamAt:       conf.EnableStreamResetPartialDelivery,
+	}
+	if s.config.EnableAckFrequency {
+		minAckDelay := localMinAckDelay
+		params.MinAckDelay = &minAckDelay
 	}
 	if s.config.EnableDatagrams {
 		params.MaxDatagramFrameSize = wire.MaxDatagramSize
@@ -491,6 +500,10 @@ var newClientConnection = func(
 		InitialSourceConnectionID: srcConnID,
 		EnableResetStreamAt:       conf.EnableStreamResetPartialDelivery,
 	}
+	if s.config.EnableAckFrequency {
+		minAckDelay := localMinAckDelay
+		params.MinAckDelay = &minAckDelay
+	}
 	if s.config.EnableDatagrams {
 		params.MaxDatagramFrameSize = wire.MaxDatagramSize
 	} else {
@@ -528,9 +541,12 @@ func (c *Conn) preSetup() {
 	c.frameParser = *wire.NewFrameParser(
 		c.config.EnableDatagrams,
 		c.config.EnableStreamResetPartialDelivery,
-		false, // ACK_FREQUENCY is not supported yet
+		c.config.EnableAckFrequency,
 	)
 	c.rttStats = utils.NewRTTStats()
+	if c.config.InitialRTT != 0 {
+		c.rttStats.SetConfiguredInitialRTT(c.config.InitialRTT)
+	}
 	c.connFlowController = newConnectionFlowController(
 		protocol.ByteCount(c.config.InitialConnectionReceiveWindow),
 		protocol.ByteCount(c.config.MaxConnectionReceiveWindow),
@@ -1965,6 +1981,10 @@ func (c *Conn) handleFrame(
 		err = c.connIDGenerator.Retire(frame.SequenceNumber, destConnID, rcvTime.Add(3*c.rttStats.PTO(false)))
 	case *wire.HandshakeDoneFrame:
 		err = c.handleHandshakeDoneFrame(rcvTime)
+	case *wire.AckFrequencyFrame:
+		err = c.handleAckFrequencyFrame(frame, encLevel)
+	case *wire.ImmediateAckFrame:
+		err = c.handleImmediateAckFrame(encLevel)
 	default:
 		err = fmt.Errorf("unexpected frame type: %s", reflect.ValueOf(&frame).Elem().Type().Name())
 	}
@@ -2128,6 +2148,36 @@ func (c *Conn) handleNewTokenFrame(frame *wire.NewTokenFrame) error {
 	return nil
 }
 
+// ACK_FREQUENCY and IMMEDIATE_ACK frames are only parsed if we enabled the extension.
+// They must not be sent in 0-RTT packets (draft-ietf-quic-ack-frequency, section 3).
+func (c *Conn) handleAckFrequencyFrame(f *wire.AckFrequencyFrame, encLevel protocol.EncryptionLevel) error {
+	if encLevel != protocol.Encryption1RTT {
+		return &qerr.TransportError{ErrorCode: qerr.ProtocolViolation, ErrorMessage: "received ACK_FREQUENCY frame outside of a 1-RTT packet"}
+	}
+	// Draft-11 section 4 requires obsolete frames to be ignored before
+	// interpreting their requested parameters (structural parsing is complete).
+	if c.ackFrequency.received && f.SequenceNumber <= c.ackFrequency.receivedSeq {
+		return nil
+	}
+	if f.RequestMaxAckDelay < localMinAckDelay || f.RequestMaxAckDelay > maxRequestedAckDelay {
+		return &qerr.TransportError{
+			ErrorCode:    qerr.ProtocolViolation,
+			ErrorMessage: fmt.Sprintf("invalid requested max ack delay: %s", f.RequestMaxAckDelay),
+		}
+	}
+	c.ackFrequency.received, c.ackFrequency.receivedSeq = true, f.SequenceNumber
+	c.receivedPacketHandler.ReceivedAckFrequency(f)
+	return nil
+}
+
+func (c *Conn) handleImmediateAckFrame(encLevel protocol.EncryptionLevel) error {
+	if encLevel != protocol.Encryption1RTT {
+		return &qerr.TransportError{ErrorCode: qerr.ProtocolViolation, ErrorMessage: "received IMMEDIATE_ACK frame outside of a 1-RTT packet"}
+	}
+	c.receivedPacketHandler.ReceivedImmediateAck()
+	return nil
+}
+
 func (c *Conn) handleHandshakeDoneFrame(rcvTime monotime.Time) error {
 	if c.perspective == protocol.PerspectiveServer {
 		return &qerr.TransportError{
@@ -2157,6 +2207,7 @@ func (c *Conn) handleAckFrame(frame *wire.AckFrame, encLevel protocol.Encryption
 			return err
 		}
 	}
+	c.maybeUpdateAckFrequency(rcvTime)
 	c.mtuBlackholeTimeouts = 0
 	c.mtuBlackholeLastTimeout = 0
 	c.mtuLargePacketSinceAck = false
@@ -2740,6 +2791,10 @@ func (c *Conn) sendProbePacket(sendMode ackhandler.SendMode, now monotime.Time) 
 	default:
 		return fmt.Errorf("connection BUG: unexpected send mode: %d", sendMode)
 	}
+	if encLevel == protocol.Encryption1RTT {
+		// Don't let the peer's ACK decimation delay the acknowledgment of a probe.
+		c.queueImmediateAckForProbe()
+	}
 	// Queue probe packets until we actually send out a packet,
 	// or until there are no more packets to queue.
 	var packet *coalescedPacket
@@ -2989,7 +3044,7 @@ func (c *Conn) newFlowController(id protocol.StreamID) *streamFlowController {
 			initialSendWindow = c.peerParams.InitialMaxStreamDataBidiLocal
 		}
 	}
-	return newStreamFlowController(
+	fc := newStreamFlowController(
 		id,
 		c.connFlowController,
 		protocol.ByteCount(c.config.InitialStreamReceiveWindow),
@@ -2998,6 +3053,8 @@ func (c *Conn) newFlowController(id protocol.StreamID) *streamFlowController {
 		c.rttStats,
 		c.logger,
 	)
+	fc.maxStreamGaps = c.config.MaxStreamGaps
+	return fc
 }
 
 // scheduleSending signals that we have data for sending

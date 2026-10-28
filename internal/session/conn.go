@@ -19,7 +19,6 @@ import (
 	"github.com/AdmrlOS/edgewire/internal/path"
 	"github.com/AdmrlOS/edgewire/internal/sessionpolicy"
 	"github.com/AdmrlOS/quic-go"
-	"github.com/AdmrlOS/quic-go/qlog"
 )
 
 // Config is everything needed to run one session over an established path.
@@ -30,6 +29,8 @@ type Config struct {
 	controllerFactory quic.CongestionControlFactory                 // internal conformance harness override
 	// CongestionControl selects sender-local bbr (default) or cubic; never signed.
 	CongestionControl string
+	BulkPolicy        BulkPolicy
+	BulkShare         float64
 	// WindowCeiling bounds aggregate receive credit locally; zero uses signed caps.
 	WindowCeiling uint64
 	FixedFEC      FixedFEC
@@ -94,6 +95,7 @@ type Conn struct {
 	tr              *quic.Transport
 	ctrl            *quic.Stream
 	wmu             sync.Mutex // serialises control-stream writes
+	ctrlWriteErr    error      // wmu: a failed frame permanently poisons this stream
 	log             *slog.Logger
 	params          sessionpolicy.Params
 
@@ -182,7 +184,16 @@ func (c *Config) qconfig(p sessionpolicy.Params) *quic.Config {
 	if c.controllerFactory != nil {
 		factory = c.controllerFactory
 	}
+	var initialRTT time.Duration
+	if source, ok := c.Path.(interface{ InitialRTT() time.Duration }); ok {
+		if rtt := source.InitialRTT(); rtt > 0 {
+			initialRTT = min(2*time.Second, max(time.Millisecond, rtt))
+		}
+	}
 	return &quic.Config{
+		EnableAckFrequency:             true,
+		InitialRTT:                     initialRTT,
+		MaxStreamGaps:                  int(min(uint64(16384), max(uint64(1000), p.StreamWindowMax/1200))),
 		CongestionControl:              factory,
 		HandshakeIdleTimeout:           hs,
 		MaxIdleTimeout:                 p.MaxIdleTimeout,
@@ -194,13 +205,16 @@ func (c *Config) qconfig(p sessionpolicy.Params) *quic.Config {
 		MaxIncomingStreams:             p.MaxIncomingStreams + 1, // +1: the control stream is a bidirectional stream too
 		MaxIncomingUniStreams:          p.MaxIncomingStreams,
 		EnableDatagrams:                true,
-		Tracer:                         qlog.DefaultConnectionTracer,
+		Tracer:                         factorConnectionTracer,
 		InitialPacketSize:              1200,
 		DisablePathMTUDiscovery:        false,
 	}
 }
 
 func (c *Config) validateCongestionControl() error {
+	if c.BulkPolicy > BulkFirst || !(c.BulkShare >= 0 && c.BulkShare <= 1) {
+		return errors.New("session: invalid bulk policy/share")
+	}
 	if c.LocalRateMbps < 0 || (c.LocalRateMbps > 0 && c.Policy != nil && policyRate(c.Policy) > 0 && c.LocalRateMbps > policyRate(c.Policy)) {
 		return fmt.Errorf("session: local rate cap must be nonnegative and no higher than signed limit")
 	}
@@ -239,6 +253,9 @@ func newConn(cfg Config, role identity.Role) (*Conn, error) {
 	if !cfg.Key.Public().Equal(want) {
 		return nil, &Error{GrantInvalid, "local key does not match grant " + string(role) + "_pub"}
 	}
+	if factorTracing && cfg.lossyTrace == nil {
+		cfg.lossyTrace = factorLossyTrace
+	}
 	cfg.initial = g
 	p := g.Params
 	cfg.Path = path.NewSendRate(cfg.Path, cfg.LocalRateMbps)
@@ -261,6 +278,8 @@ func newConn(cfg Config, role identity.Role) (*Conn, error) {
 		_ = c.sm.Move(StateICE)
 	}
 	c.sched = newSched(c.done)
+	c.sched.bulkPolicy, c.sched.bulkShare = cfg.BulkPolicy, cfg.BulkShare
+	c.sched.perfLatencyMode()
 	if cfg.estimate != nil {
 		c.sched.bandwidth = cfg.estimate
 	}
@@ -710,12 +729,36 @@ func (c *Conn) writeCtrl(m Msg) error { return c.writeCtrlWithin(m, 10*time.Seco
 
 func (c *Conn) writeCtrlWithin(m Msg, d time.Duration) error {
 	c.wmu.Lock()
-	defer c.wmu.Unlock()
+	if c.ctrlWriteErr != nil {
+		err := c.ctrlWriteErr
+		c.wmu.Unlock()
+		return err
+	}
+	select {
+	case <-c.done:
+		c.wmu.Unlock()
+		return net.ErrClosed
+	case <-c.q.Context().Done():
+		c.wmu.Unlock()
+		return net.ErrClosed
+	default:
+	}
 	dl := time.Now().Add(d)
 	_ = c.ctrl.SetWriteDeadline(dl)
 	// The control stream is always Critical so pings, renewals and
 	// revocations are not queued behind bulk data.
-	return WriteFrame(ctrlWriter{c, dl}, m)
+	err := WriteFrame(ctrlWriter{c, dl}, m)
+	if err != nil {
+		// WriteFrame does not expose its byte count: conservatively poison
+		// even zero-byte errors. No waiter may start a new frame after this.
+		c.ctrlWriteErr = err
+	}
+	c.wmu.Unlock()
+	// finish invokes user callbacks; never hold the writer lock across fail.
+	if err != nil {
+		c.fail(Internal, fmt.Errorf("control stream write: %w", err))
+	}
+	return err
 }
 
 type ctrlWriter struct {
@@ -724,7 +767,7 @@ type ctrlWriter struct {
 }
 
 func (w ctrlWriter) Write(b []byte) (int, error) {
-	return w.c.sched.write(&w.c.ctrlEnt, Critical, b, w.c.ctrl.Write, nil, func() time.Time { return w.dl })
+	return w.c.sched.write(&w.c.ctrlEnt, Critical, b, w.c.ctrl.Write, w.c.q.Context().Done(), func() time.Time { return w.dl })
 }
 
 // maxCtrlPerSec caps inbound control messages: a peer that floods pings or

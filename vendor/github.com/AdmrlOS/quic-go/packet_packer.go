@@ -728,7 +728,7 @@ func (p *packetPacker) composeNextPacket(
 				continue
 			}
 			switch pl.frames[i].Frame.(type) {
-			case *wire.PathChallengeFrame, *wire.PathResponseFrame:
+			case *wire.PathChallengeFrame, *wire.PathResponseFrame, *wire.ImmediateAckFrame:
 				// Path probing is currently not supported, therefore we don't need to set the OnAcked callback yet.
 				// PATH_CHALLENGE and PATH_RESPONSE are never retransmitted.
 			default:

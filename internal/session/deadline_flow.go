@@ -84,7 +84,7 @@ func (d *deadlineFlow) send(p []byte) error {
 	default:
 	}
 	terminal := d.submitted()
-	if !d.f.c.sched.offer(&d.f.ent, deadlineWireBytes(len(p))) {
+	if !d.f.c.sched.offerDeadline(&d.f.ent, deadlineWireBytes(len(p)), time.Duration(d.open.DlMs)*time.Millisecond) {
 		d.terminal(terminal, deadlineExpired)
 		return nil
 	}

@@ -191,6 +191,7 @@ type bbrSender struct {
 	// The filter that tracks the maximum bandwidth over the multiple recent
 	// round-trips.
 	maxBandwidth *WindowedFilter[Bandwidth, roundTripCount]
+	latencyQueue time.Duration
 
 	// Minimum RTT estimate.  Automatically expires within 10 seconds (and
 	// triggers PROBE_RTT mode) if no new value is sampled during that period.
@@ -609,6 +610,7 @@ func (b *bbrSender) OnCongestionEventEx(priorInFlight int64, eventTime time.Time
 	}
 
 	if isRoundStart {
+		b.factorTrace(eventTime, sample.sampleMaxBandwidth)
 		b.numLossEventsInRound = 0
 		b.bytesLostInRound = 0
 	}
@@ -680,6 +682,9 @@ func (b *bbrSender) getTargetCongestionWindow(gain float64) int64 {
 
 // The target congestion window during PROBE_RTT.
 func (b *bbrSender) probeRttCongestionWindow() int64 {
+	if b.latencyQueue > 0 {
+		return max(b.minCongestionWindow, b.getTargetCongestionWindow(.5))
+	}
 	return b.minCongestionWindow
 }
 
@@ -748,7 +753,7 @@ func (b *bbrSender) updateGainCyclePhase(now time.Time, priorInFlight int64, has
 	// pacing_gain * BDP.  Make sure that it actually reaches the target, as long
 	// as there are no losses suggesting that the buffers are not able to hold
 	// that much.
-	if b.pacingGain > 1.0 && !hasLosses && priorInFlight < b.getTargetCongestionWindow(b.pacingGain) {
+	if b.latencyQueue == 0 && b.pacingGain > 1.0 && !hasLosses && priorInFlight < b.getTargetCongestionWindow(b.pacingGain) {
 		shouldAdvanceGainCycling = false
 	}
 

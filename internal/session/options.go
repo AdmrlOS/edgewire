@@ -61,6 +61,13 @@ func WithLossyCoder(loss uint32, latency time.Duration, overhead uint32, coder s
 	o.o.FEC = &FECSpec{Coder: coder}
 	return o
 }
+
+// WithLossyUnordered requests immediate source/repair delivery instead of gap ordering.
+func WithLossyUnordered(loss uint32, latency time.Duration, overhead uint32, coder string) FlowOption {
+	o := WithLossyCoder(loss, latency, overhead, coder).(lossyOption)
+	o.o.FEC.Unordered = true
+	return o
+}
 func (o lossyOption) applyFlow(f *flowOpts) { f.lossy = &o.o }
 
 type fecOption struct{ p FECParams }

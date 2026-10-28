@@ -108,6 +108,10 @@ type ConnectionIDGenerator interface {
 // CongestionController is a per-connection congestion policy. See its method contract.
 type CongestionController = congestion.Controller
 
+// PacketRetirementHandler is an optional neutral terminal notification for
+// outstanding controller sends. It does not report delivery or congestion loss.
+type PacketRetirementHandler = congestion.PacketRetirementHandler
+
 // CongestionRTTStats exposes live RTT estimates to congestion controllers.
 type CongestionRTTStats = congestion.RTTStats
 
@@ -118,6 +122,16 @@ type Config struct {
 	// CongestionControl is called once per connection. Nil (or a nil result) keeps
 	// upstream Reno/Cubic unchanged. The connection retains quic-go's pacer.
 	CongestionControl CongestionControlFactory
+	// EnableAckFrequency enables the QUIC ACK frequency extension (draft-ietf-quic-ack-frequency):
+	// the min_ack_delay transport parameter is sent, ACK_FREQUENCY and IMMEDIATE_ACK frames from the peer
+	// are honoured, and, once the handshake is confirmed and the peer advertised the extension too,
+	// ACK_FREQUENCY frames chosen by AckFrequencyPolicy are sent and PTO probes carry IMMEDIATE_ACK.
+	// The advertised transport parameter changes whenever this is enabled, even
+	// if the peer doesn't advertise support. Disabled keeps upstream ACK behavior.
+	EnableAckFrequency bool
+	// AckFrequencyPolicy chooses what to request from the peer. Nil uses DefaultAckFrequencyPolicy.
+	// It only has an effect if EnableAckFrequency is set.
+	AckFrequencyPolicy AckFrequencyPolicy
 	// GetConfigForClient is called for incoming connections.
 	// If the error is not nil, the connection attempt is refused.
 	GetConfigForClient func(info *ClientInfo) (*Config, error)
@@ -129,6 +143,11 @@ type Config struct {
 	// Additionally, if the handshake doesn't complete in twice this time, the connection attempt is also aborted.
 	// If this value is zero, the timeout is set to 5 seconds.
 	HandshakeIdleTimeout time.Duration
+	// InitialRTT seeds RTT estimation before the first measured sample (RFC 9002,
+	// section 6.2.2). Zero retains upstream's 100ms estimate and 200ms PTO.
+	// Nonzero values must be between 1ms and 2s. Restored token RTTs take precedence.
+	InitialRTT time.Duration
+
 	// MaxIdleTimeout is the maximum duration that may pass without any incoming network activity.
 	// The actual value for the idle timeout is the minimum of this value and the peer's.
 	// This value only applies after the handshake has completed.
@@ -150,6 +169,12 @@ type Config struct {
 	// If this value is zero, it will default to 6 MB.
 	// Values larger than the maximum varint (quicvarint.Max) will be clipped to that value.
 	MaxStreamReceiveWindow uint64
+
+	// MaxStreamGaps bounds reassembly gaps per receive stream. Zero keeps the
+	// upstream limit of 1000. Positive values are clamped to 1000..16384 and
+	// additionally bounded by the stream receive window (one gap per 1200 bytes).
+	// Raising this trades CPU and memory for tolerance of high-BDP reordering.
+	MaxStreamGaps int
 	// InitialConnectionReceiveWindow is the initial size of the stream-level flow control window for receiving data.
 	// If the application is consuming data quickly enough, the flow control auto-tuning algorithm
 	// will increase the window up to MaxConnectionReceiveWindow.

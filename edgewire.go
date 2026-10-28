@@ -24,6 +24,13 @@ import (
 type PathInfo = path.Info
 type Stats = session.Stats
 type FixedFEC = session.FixedFEC
+type BulkPolicy = session.BulkPolicy
+
+const (
+	CommandsFirst = session.CommandsFirst
+	BulkFirst     = session.BulkFirst
+)
+
 type PathPolicy = engine.PathPolicy
 
 const (
@@ -62,6 +69,7 @@ type Reliability struct {
 	loss, overhead float64
 	transport      DeadlineTransport
 	coder          string
+	unordered      bool
 }
 
 var Reliable Reliability
@@ -86,7 +94,10 @@ type LossyOption func(*Reliability)
 
 // WithFECCoder chooses "cauchy" (default) or the optional sliding-window "rlc" coder.
 func WithFECCoder(coder string) LossyOption { return func(r *Reliability) { r.coder = coder } }
-func WithOverhead(o float64) LossyOption    { return func(r *Reliability) { r.overhead = o } }
+
+// WithLossyUnordered opts into immediate delivery, without waiting for FEC gaps.
+func WithLossyUnordered() LossyOption    { return func(r *Reliability) { r.unordered = true } }
+func WithOverhead(o float64) LossyOption { return func(r *Reliability) { r.overhead = o } }
 func Lossy(loss float64, latency time.Duration, opts ...LossyOption) Reliability {
 	r := Reliability{class: 2, loss: loss, duration: latency, overhead: 1}
 	for _, o := range opts {
@@ -105,7 +116,11 @@ type Options struct {
 	PathPolicy               PathPolicy
 	Liveness                 Liveness
 	// CustomLiveness requests explicit signed bounds; zero uses Liveness.
-	CustomLiveness     LivenessBounds
+	CustomLiveness LivenessBounds
+	// BulkPolicy is sender-local; CommandsFirst (zero) reserves command headroom.
+	BulkPolicy session.BulkPolicy
+	// BulkShare is the capacity fraction for bulk during latency traffic; zero means .75.
+	BulkShare          float64
 	CongestionControl  string
 	LocalRateMbps      int
 	FixedFEC           FixedFEC
@@ -123,6 +138,9 @@ type ClientOptions struct {
 	HTTPClient      *http.Client
 	TrustJSON       []byte
 	IncludeLoopback bool
+	// STUNURLs optionally pre-gathers IPv4 reflexive candidates during token/POST exchange.
+	// Only unauthenticated stun: URLs are used; grant TURN remains authoritative.
+	STUNURLs []string
 	// NetChange replaces interface polling with caller network-change notifications.
 	NetChange <-chan struct{}
 }
@@ -164,6 +182,9 @@ var serviceRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
 
 func defaults(o Options) (Options, error) {
 	if !uuidRE.MatchString(o.DeviceID) || !uuidRE.MatchString(o.OrgID) || !serviceRE.MatchString(o.Service) {
+		return o, ErrInvalidArgument
+	}
+	if o.BulkPolicy > BulkFirst || !(o.BulkShare >= 0 && o.BulkShare <= 1) {
 		return o, ErrInvalidArgument
 	}
 	r := o.Reliability

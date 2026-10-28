@@ -7,7 +7,7 @@ func (f *flow) enableLossy(o FlowOpen) {
 	if o.FEC != nil && o.FEC.Coder != "" {
 		coder = o.FEC.Coder
 	}
-	_ = f.enableFEC(FECSpec{K: 2, Coder: coder}, time.Duration(o.LatMs)*time.Millisecond)
+	_ = f.enableFEC(FECSpec{K: 2, Coder: coder, Unordered: o.FEC != nil && o.FEC.Unordered}, time.Duration(o.LatMs)*time.Millisecond)
 	f.tx.mu.Lock()
 	f.latency = time.Duration(o.LatMs) * time.Millisecond
 	f.tx.control = newLossyControl(o)

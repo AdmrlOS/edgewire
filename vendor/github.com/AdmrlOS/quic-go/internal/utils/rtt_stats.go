@@ -19,7 +19,8 @@ const DefaultInitialRTT = 100 * time.Millisecond
 
 // RTTStats provides round-trip statistics
 type RTTStats struct {
-	hasMeasurement bool
+	configuredInitialRTT time.Duration
+	hasMeasurement       bool
 
 	minRTT        atomic.Int64 // nanoseconds
 	latestRTT     atomic.Int64 // nanoseconds
@@ -68,6 +69,9 @@ func (r *RTTStats) MaxAckDelay() time.Duration {
 // PTO gets the probe timeout duration.
 func (r *RTTStats) PTO(includeMaxAckDelay bool) time.Duration {
 	if !r.hasMeasurement {
+		if r.configuredInitialRTT != 0 {
+			return 2 * r.SmoothedRTT()
+		}
 		return 2 * DefaultInitialRTT
 	}
 	pto := r.SmoothedRTT() + max(4*r.MeanDeviation(), protocol.TimerGranularity)
@@ -124,6 +128,14 @@ func (r *RTTStats) SetMaxAckDelay(mad time.Duration) {
 	r.maxAckDelay.Store(int64(mad))
 }
 
+// SetConfiguredInitialRTT seeds an explicitly configured first-path estimate.
+// The caller validates its bounds. Migration deliberately falls back to the
+// upstream estimate, since the configured value described the original path.
+func (r *RTTStats) SetConfiguredInitialRTT(t time.Duration) {
+	r.configuredInitialRTT = t
+	r.SetInitialRTT(t)
+}
+
 // SetInitialRTT sets the initial RTT.
 // It is used during handshake when restoring the RTT stats from the token.
 func (r *RTTStats) SetInitialRTT(t time.Duration) {
@@ -139,6 +151,7 @@ func (r *RTTStats) SetInitialRTT(t time.Duration) {
 }
 
 func (r *RTTStats) ResetForPathMigration() {
+	r.configuredInitialRTT = 0
 	r.hasMeasurement = false
 	r.minRTT.Store(DefaultInitialRTT.Nanoseconds())
 	r.latestRTT.Store(DefaultInitialRTT.Nanoseconds())
@@ -148,7 +161,7 @@ func (r *RTTStats) ResetForPathMigration() {
 }
 
 func (r *RTTStats) Clone() *RTTStats {
-	out := &RTTStats{}
+	out := &RTTStats{configuredInitialRTT: r.configuredInitialRTT}
 	out.hasMeasurement = r.hasMeasurement
 	out.minRTT.Store(r.minRTT.Load())
 	out.latestRTT.Store(r.latestRTT.Load())

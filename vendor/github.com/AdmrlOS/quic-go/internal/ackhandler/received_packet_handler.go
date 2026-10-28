@@ -58,6 +58,17 @@ func (h *ReceivedPacketHandler) ReceivedPacket(
 	}
 }
 
+// ReceivedAckFrequency processes an ACK_FREQUENCY frame. It returns false if the frame was
+// obsolete (the sequence number was not larger than that of an earlier frame) and ignored.
+func (h *ReceivedPacketHandler) ReceivedAckFrequency(f *wire.AckFrequencyFrame) bool {
+	return h.appDataPackets.SetAckFrequency(f.SequenceNumber, f.AckElicitingThreshold, f.RequestMaxAckDelay, uint64(f.ReorderingThreshold))
+}
+
+// ReceivedImmediateAck processes an IMMEDIATE_ACK frame.
+func (h *ReceivedPacketHandler) ReceivedImmediateAck() {
+	h.appDataPackets.RequestImmediateAck()
+}
+
 func (h *ReceivedPacketHandler) IgnorePacketsBelow(pn protocol.PacketNumber) {
 	h.appDataPackets.IgnoreBelow(pn)
 }

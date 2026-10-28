@@ -2,7 +2,9 @@ package edgewire
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/tls"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/http"
@@ -26,6 +28,7 @@ type pooled struct {
 	client   *Client
 	key      string
 	o        Options
+	prepared *path.PreparedCandidates
 	ready    chan struct{}
 	ctx      context.Context
 	cancel   context.CancelFunc
@@ -53,6 +56,13 @@ func (c *Client) Open(ctx context.Context, o Options) (*Conn, error) {
 	if err != nil {
 		return nil, err
 	}
+	var prepared *path.PreparedCandidates
+	if o.PathPolicy != RelayOnly {
+		// Bind preparation to the client lifetime: an individual caller may
+		// abandon a shared pooled dial while another caller still awaits it.
+		prepared = path.PrepareCandidates(c.ctx, path.ICEConfig{Net: c.net, IncludeLoopback: c.opts.IncludeLoopback}, c.opts.STUNURLs...)
+		defer func() { prepared.Close() }()
+	}
 	t, err := c.token(ctx, o, false)
 	if err != nil {
 		return nil, err
@@ -73,7 +83,8 @@ func (c *Client) Open(ctx context.Context, o Options) (*Conn, error) {
 	}
 	p := c.pool[key]
 	if p == nil {
-		p = &pooled{client: c, key: key, o: o, ready: make(chan struct{}), services: map[string]string{}}
+		p = &pooled{client: c, key: key, o: o, prepared: prepared, ready: make(chan struct{}), services: map[string]string{}}
+		prepared = nil // the pooled dial owns candidate cleanup from here
 		p.ctx, p.cancel = context.WithCancel(c.ctx)
 		c.pool[key] = p
 		go p.establish()
@@ -120,7 +131,7 @@ func (c *Client) Open(ctx context.Context, o Options) (*Conn, error) {
 	return conn, nil
 }
 func sameTransport(a, b Options) bool {
-	return a.PathPolicy == b.PathPolicy && a.CongestionControl == b.CongestionControl && a.LocalRateMbps == b.LocalRateMbps && a.FixedFEC == b.FixedFEC && a.WindowCeiling == b.WindowCeiling
+	return a.BulkPolicy == b.BulkPolicy && a.BulkShare == b.BulkShare && a.PathPolicy == b.PathPolicy && a.CongestionControl == b.CongestionControl && a.LocalRateMbps == b.LocalRateMbps && a.FixedFEC == b.FixedFEC && a.WindowCeiling == b.WindowCeiling
 }
 func (p *pooled) abandon() {
 	p.mu.Lock()
@@ -148,6 +159,7 @@ func (p *pooled) establish() {
 	}
 }
 func (p *pooled) dial() error {
+	defer p.prepared.Close()
 	ctx, cancel := context.WithTimeout(p.ctx, 30*time.Second)
 	defer cancel()
 	trust, err := p.client.trust()
@@ -172,7 +184,14 @@ func (p *pooled) dial() error {
 	if p.o.Liveness == Economy {
 		live = "economy"
 	}
-	body := map[string]any{"device_id": p.o.DeviceID, "targets": []string{p.o.Service}, "client_pub": map[string]string{"ed25519": ed, "mldsa65": ml}, "nats_pub": p.pub, "liveness": live}
+	// Credentials can be sent before grant-specific TURN URLs are known.
+	// Preserve these bytes when the actual agent is constructed after the POST.
+	var seed [32]byte
+	if _, err := rand.Read(seed[:]); err != nil {
+		return ErrInternal
+	}
+	localICE := signal.ICEInfo{Ufrag: hex.EncodeToString(seed[:8]), Pwd: hex.EncodeToString(seed[8:]), Candidates: p.prepared.Candidates()}
+	body := map[string]any{"client_ice": localICE, "device_id": p.o.DeviceID, "targets": []string{p.o.Service}, "client_pub": map[string]string{"ed25519": ed, "mldsa65": ml}, "nats_pub": p.pub, "liveness": live}
 	if p.o.CustomLiveness != (grant.Liveness{}) {
 		body["liveness"] = p.o.CustomLiveness
 	}
@@ -232,7 +251,7 @@ func (p *pooled) dial() error {
 	if err != nil {
 		return ErrNoPath
 	}
-	s, err := engine.Dial(p.ctx, off.Signed, off.ICE, sig, engine.Options{Key: k, Trust: trust, Device: p.o.DeviceID, Org: p.o.OrgID, PathPolicy: p.o.PathPolicy, CongestionControl: p.o.CongestionControl, LocalRateMbps: p.o.LocalRateMbps, FixedFEC: p.o.FixedFEC, WindowCeiling: p.o.WindowCeiling, Net: p.client.net, NetChange: p.client.opts.NetChange, IncludeLoopback: p.client.opts.IncludeLoopback, Logger: p.o.Logger, OnICE: func(i *path.ICEPath) { p.ice.Store(i) }, OnNetChange: func() { _ = nc.ForceReconnect() }})
+	s, err := engine.Dial(p.ctx, off.Signed, off.ICE, sig, engine.Options{Prepared: p.prepared, LocalICE: &localICE, Key: k, Trust: trust, Device: p.o.DeviceID, Org: p.o.OrgID, PathPolicy: p.o.PathPolicy, CongestionControl: p.o.CongestionControl, BulkPolicy: p.o.BulkPolicy, BulkShare: p.o.BulkShare, LocalRateMbps: p.o.LocalRateMbps, FixedFEC: p.o.FixedFEC, WindowCeiling: p.o.WindowCeiling, Net: p.client.net, NetChange: p.client.opts.NetChange, IncludeLoopback: p.client.opts.IncludeLoopback, Logger: p.o.Logger, OnICE: func(i *path.ICEPath) { p.ice.Store(i) }, OnNetChange: func() { _ = nc.ForceReconnect() }})
 	if err != nil {
 		return err
 	}

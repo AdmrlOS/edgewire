@@ -6,8 +6,8 @@ import (
 	"time"
 )
 
-// A bulk writer cannot consume a deadline flow's admitted bandwidth while
-// that flow is between submissions, even at the same priority.
+// A Deadline reservation survives between submissions, but it never installs
+// a second bulk pacer. Connection headroom is enforced by the controller.
 func TestDeadlineReservationSurvivesSubmissionGap(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		s := newSched(make(chan struct{}))
@@ -21,8 +21,11 @@ func TestDeadlineReservationSurvivesSubmissionGap(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if elapsed := time.Since(start); elapsed < 80*time.Millisecond {
-			t.Fatalf("bulk spent reserved deadline capacity: 30KB in %v", elapsed)
+		if elapsed := time.Since(start); elapsed != 0 {
+			t.Fatalf("bulk acquired an independent rate clock: %v", elapsed)
+		}
+		if r := s.reservations[dg]; r == nil || !r.deadline || r.offered != 30000 {
+			t.Fatal("Deadline demand lost between submissions")
 		}
 	})
 }

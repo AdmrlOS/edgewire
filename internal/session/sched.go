@@ -74,6 +74,7 @@ const (
 var errBudget = errors.New("session: datagram dropped by priority budget")
 
 type schedEntry struct {
+	bulk    bool // ordinary Reliable stream; never a datagram or control entry
 	control bool
 	active  atomic.Int32
 	w       int
@@ -86,6 +87,9 @@ type schedEntry struct {
 // sched is the per-connection weighted budget. All fields below mu are
 // guarded by it; writers and slow are the lock-free fast path switches.
 type sched struct {
+	forceLatency bool
+	bulkPolicy   BulkPolicy
+	bulkShare    float64
 	bandwidth    BandwidthEstimate
 	paceMu       sync.Mutex
 	paceNext     time.Time
@@ -113,9 +117,10 @@ func newSched(quit <-chan struct{}) *sched {
 
 // ticket is one Write or Send call's registration with the scheduler.
 type ticket struct {
-	s  *sched
-	e  *schedEntry
-	in bool
+	s           *sched
+	e           *schedEntry
+	in          bool
+	bulkQuantum bool
 }
 
 func (s *sched) begin(e *schedEntry) ticket {
@@ -215,6 +220,19 @@ func (s *sched) acquire(t *ticket, n int, done <-chan struct{}, dl time.Time, wa
 		if len(s.set) > 1 || s.writers.Load() > 1 {
 			s.slow.Store(true)
 		}
+		if t.bulkQuantum && e.bulk && !e.control {
+			homogeneous := true
+			for x := range s.set {
+				if !x.bulk || x.control || x.w != e.w {
+					homogeneous = false
+					break
+				}
+			}
+			if homogeneous {
+				s.mu.Unlock()
+				return min(n, schedFreeChunk), nil
+			}
+		}
 		if e.credit > 0 {
 			g := min(n, e.credit)
 			e.credit -= g
@@ -282,18 +300,30 @@ func (s *sched) acquire(t *ticket, n int, done <-chan struct{}, dl time.Time, wa
 // write sends b through w in scheduled chunks. With a single writer it
 // is one call to w per schedFreeChunk bytes and nothing else.
 func (s *sched) write(e *schedEntry, p Priority, b []byte, w func([]byte) (int, error), done <-chan struct{}, dl func() time.Time) (int, error) {
+	if p >= High && !e.control {
+		s.offer(e, len(b)+80)
+	}
 	t := s.begin(e)
 	defer t.end()
 	total := 0
 	for len(b) > 0 {
 		chunk := b
-		// Charge exactly the paced chunk, not a larger slice discarded below.
-		if s.bandwidth != nil && len(chunk) > 1200 {
-			chunk = chunk[:1200]
+		// Yield bulk before taking this chunk's weighted grant. reserve may
+		// remove a yielded entry; recovery must register and acquire anew.
+		if e.bulk && s.bandwidth != nil && p < High {
+			if err := s.reserve(e, len(chunk), done, dl()); err != nil {
+				return total, err
+			}
 		}
+		// Keep QUIC backlogged; latency caps belong to the controller.
 		if s.contendedNow() {
-			if len(chunk) > schedChunk {
-				chunk = chunk[:schedChunk]
+			t.bulkQuantum = e.bulk
+			limit := schedChunk
+			if t.bulkQuantum {
+				limit = schedFreeChunk
+			}
+			if len(chunk) > limit {
+				chunk = chunk[:limit]
 			}
 			g, err := s.acquire(&t, len(chunk), done, dl(), 0)
 			if err != nil {
@@ -303,10 +333,7 @@ func (s *sched) write(e *schedEntry, p Priority, b []byte, w func([]byte) (int, 
 		} else if len(chunk) > schedFreeChunk {
 			chunk = chunk[:schedFreeChunk]
 		}
-		if s.bandwidth != nil {
-			if len(chunk) > 1200 {
-				chunk = chunk[:1200]
-			}
+		if !e.bulk && s.bandwidth != nil && p < High {
 			if err := s.reserve(e, len(chunk), done, dl()); err != nil {
 				return total, err
 			}

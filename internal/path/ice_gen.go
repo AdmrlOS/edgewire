@@ -22,6 +22,19 @@ type genState struct {
 	peerAt             time.Time // when the peer's credentials arrived (the answer, or the glare half)
 }
 
+// restartSendGrace bounds how long startGen waits for the restart frame to be
+// handed to the signaller before it starts gathering regardless.
+const restartSendGrace = 25 * time.Millisecond
+
+// A lost signalling connection must not hold a Pion notifier indefinitely.
+const restartSendTimeout = 3 * time.Second
+
+type restartDelivery struct {
+	done chan struct{}
+	ctx  context.Context
+	sent bool // published before closing done
+}
+
 // Generation returns the current ICE generation.
 func (p *ICEPath) Generation() uint32 { return p.gen.Load() }
 
@@ -34,7 +47,10 @@ func (p *ICEPath) Restarts() int { return int(p.restarts.Load()) }
 // announcement and for every resend; the credentials are never changed by a
 // resend (spec/paths.md section 4.1 rule 4).
 func (p *ICEPath) announce(ctx context.Context, local signal.ICEInfo) error {
+	ctx, cancel := context.WithTimeout(ctx, restartSendTimeout)
+	defer cancel()
 	gen := p.gen.Load()
+	out := p.restartOut.Load()
 	p.mu.Lock()
 	p.g.sends++
 	p.g.lastSend = p.now()
@@ -46,6 +62,10 @@ func (p *ICEPath) announce(ctx context.Context, local signal.ICEInfo) error {
 		if err := p.sig.Send(ctx, signal.Frame{T: signal.TCand, G: gen, Cand: c}); err != nil {
 			return err
 		}
+	}
+	// A successful replay opens trickle again only for this same generation.
+	if p.gen.Load() == gen {
+		p.restartOut.CompareAndSwap(out, nil)
 	}
 	return nil
 }
@@ -181,23 +201,29 @@ func (p *ICEPath) startGen(ctx context.Context, gen uint32, self bool, peer *sig
 		p.mu.Unlock()
 		return nil
 	}
+	sendctx, cancel := context.WithTimeout(ctx, restartSendTimeout)
+	out := &restartDelivery{done: make(chan struct{}), ctx: sendctx}
+	p.restartOut.Store(out)
 	p.gen.Store(gen)
 	p.firstValidPair = time.Time{}
 	p.remoteCnt = 0
 	p.directTarget.Store(nil)
 	if err := p.agent.Restart("", ""); err != nil {
+		cancel()
 		p.mu.Unlock()
 		return err
 	}
 	p.restarts.Add(1)
 	u, pw, err := p.agent.GetLocalUserCredentials()
 	if err != nil {
+		cancel()
 		p.mu.Unlock()
 		return err
 	}
 	p.g = genState{ownUfrag: u, ownPwd: pw, selfStart: self, started: p.now()}
 	if peer != nil {
 		if err := p.setRemoteLocked(peer.Ufrag, peer.Pwd); err != nil {
+			cancel()
 			p.mu.Unlock()
 			return err
 		}
@@ -210,8 +236,29 @@ func (p *ICEPath) startGen(ctx context.Context, gen uint32, self bool, peer *sig
 	p.g.sends++
 	p.g.lastSend = p.now()
 	p.mu.Unlock()
-	if err := p.sig.Send(ctx, signal.Frame{T: signal.TRestart, G: gen, Ufrag: u, Pwd: pw}); err != nil {
-		p.log.Debug("restart frame not sent; the resend loop retries", "err", err)
+	// The frame must precede every candidate of its generation on the wire,
+	// but not gathering: a device that changed address has its signalling
+	// connection reconnecting over the new uplink, and nats.go holds the
+	// connection lock for that whole handshake (0.8 s to 2.7 s measured at
+	// 115 ms one-way), blocking Publish. Gather concurrently; onLocalCandidate
+	// waits for this send, which keeps the order.
+	sig := p.sig
+	go func() {
+		defer cancel()
+		defer close(out.done)
+		if err := sig.Send(sendctx, signal.Frame{T: signal.TRestart, G: gen, Ufrag: u, Pwd: pw}); err != nil {
+			p.log.Debug("restart frame not sent; the resend loop retries", "err", err)
+		} else {
+			out.sent = true
+		}
+	}()
+	// A healthy signaller takes microseconds: let the frame leave before
+	// gathering, as before, and only give up waiting for a stalled one.
+	t := time.NewTimer(restartSendGrace)
+	select {
+	case <-out.done:
+	case <-t.C:
 	}
+	t.Stop()
 	return p.gather()
 }

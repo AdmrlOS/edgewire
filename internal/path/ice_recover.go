@@ -187,7 +187,7 @@ func (p *ICEPath) netLoop() {
 // onNetChange follows both edges of a selected-base outage. Mere additions
 // and repeated notifications must not break a working path.
 func (p *ICEPath) onNetChange() {
-	if !p.wasConnected() {
+	if !p.wasConnected() && p.Recovery().FirstValidPair.IsZero() {
 		return
 	}
 	gone := p.selectedBaseGone()

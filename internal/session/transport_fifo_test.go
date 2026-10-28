@@ -113,7 +113,7 @@ func evalBulk(p *pair, ctxDone <-chan struct{}) *atomic.Int64 {
 			return
 		}
 		defer s.Close()
-		go func() { <-ctxDone; s.Close() }()
+		go func() { <-ctxDone; _ = s.SetWriteDeadline(time.Now()); s.Close() }()
 		_, _ = io.Copy(s, evalZeros{})
 	}()
 	return n

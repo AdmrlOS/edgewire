@@ -38,6 +38,21 @@ type Controller interface {
 // Factory is called once for each connection. Returning nil selects upstream Reno/Cubic.
 type Factory func(RTTStats, int64) Controller
 
+// PacketRetirementHandler optionally releases an outstanding send without
+// crediting delivery or congestion loss. Callbacks are serialized and must not block.
+type PacketRetirementHandler interface {
+	OnPacketRetired(packetNumber int64)
+}
+
+// PacketRetirementHandlerFor exposes retirement only for external controllers.
+func PacketRetirementHandlerFor(algorithm SendAlgorithmWithDebugInfos) PacketRetirementHandler {
+	if c, ok := algorithm.(*external); ok {
+		h, _ := c.controller.(PacketRetirementHandler)
+		return h
+	}
+	return nil
+}
+
 type external struct {
 	controller Controller
 	pacer      *pacer

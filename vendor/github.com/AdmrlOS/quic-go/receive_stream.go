@@ -460,6 +460,11 @@ func (s *ReceiveStream) handleStreamFrameImpl(frame *wire.StreamFrame, now monot
 	if s.cancelledLocally {
 		return nil
 	}
+	// Flow control is checked first. Keep both metadata and the linked-list
+	// traversal cost bounded, even for adversarial one-byte fragmentation.
+	if limit := s.flowController.maxStreamGaps; limit > 0 {
+		s.frameQueue.maxGaps = int(min(int64(limit), max(1000, int64(s.flowController.receiveWindowSize)/1200)))
+	}
 	if err := s.frameQueue.Push(frame.Data, frame.Offset, frame.PutBack); err != nil {
 		return err
 	}

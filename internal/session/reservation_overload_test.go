@@ -13,10 +13,10 @@ func TestReservationRejectsBacklogBeforeExpiry(t *testing.T) {
 		dg, bulk := &schedEntry{w: 4}, &schedEntry{w: 4}
 		bulk.active.Store(1)
 		s.offer(dg, 60000)
-		if err := s.reserve(bulk, 1200, nil, time.Time{}); err != nil {
-			t.Fatal(err)
-		}
+		// Install the competing bulk reservation directly: CommandsFirst now
+		// correctly yields the bulk call until this overloaded offer expires.
 		s.paceMu.Lock()
+		s.reservations[bulk] = &reservation{last: time.Now()}
 		s.reservations[dg].admitNext = time.Now().Add(20 * time.Millisecond)
 		s.paceMu.Unlock()
 		if s.offer(dg, 256) {

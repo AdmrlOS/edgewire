@@ -43,6 +43,8 @@ const (
 type Options struct {
 	// CongestionControl selects sender-local bbr (default) or cubic.
 	CongestionControl string
+	BulkPolicy        session.BulkPolicy
+	BulkShare         float64
 	// WindowCeiling bounds aggregate receive credit locally; zero uses signed caps.
 	WindowCeiling uint64
 	FixedFEC      session.FixedFEC
@@ -79,10 +81,13 @@ type Options struct {
 	// OnICE, if set, receives the ICE path right after it is created, for
 	// diagnostics and tests (inspect candidates, force a restart, kill the
 	// agent).
-	OnICE  func(*path.ICEPath)
-	Curves []tls.CurveID
-	Logger *slog.Logger
-	Now    func() time.Time
+	OnICE    func(*path.ICEPath)
+	Curves   []tls.CurveID
+	Logger   *slog.Logger
+	Prepared *path.PreparedCandidates // locally gathered sockets, before token/POST
+	LocalICE *signal.ICEInfo          // credentials advertised in the session POST
+	OnState  func(session.State)      // optional setup phase diagnostics; no secrets
+	Now      func() time.Time
 }
 
 // ErrNoPath is returned when no path could be established.
@@ -106,17 +111,28 @@ func Dial(ctx context.Context, sg grant.SignedGrant, dev DeviceICE, sig signal.S
 	if opt.Key == nil || !opt.Key.Public().Equal(g.ClientPub) {
 		return fail(errors.New("edgewire: client key does not match grant client_pub"))
 	}
-	sm := session.NewMachine(nil) // IDLE -> OPENING: the grant is verified
+	sm := session.NewMachine(func(_, to session.State) {
+		if opt.OnState != nil {
+			opt.OnState(to)
+		}
+	}) // IDLE -> OPENING: the grant is verified
 	_ = sm.Move(session.StateOpening)
 	cfg := path.ICEConfig{
-		Servers: g.ICEServers, AllowRelay: g.Paths.Relay, Controlling: true,
-		RelayOnly: opt.PathPolicy == PathRelayOnly, Liveness: g.Liveness,
+		LocalICE: opt.LocalICE,
+		Servers:  g.ICEServers, AllowRelay: g.Paths.Relay, Controlling: true,
+		RelayOnly: opt.PathPolicy == PathRelayOnly, DirectOnly: opt.PathPolicy == PathDirectOnly, Liveness: g.Liveness,
 		InterfaceFilter: opt.Interfaces, IncludeLoopback: opt.IncludeLoopback, Logger: opt.Logger,
 		Net: opt.Net, NetChange: opt.NetChange, OnNetChange: opt.OnNetChange,
 	}
 	ice, err := path.NewICE(cfg)
 	if err != nil {
 		return fail(err)
+	}
+	if opt.PathPolicy != PathRelayOnly {
+		if err := opt.Prepared.Transfer(ctx, ice); err != nil {
+			_ = ice.Close()
+			return fail(err)
+		}
 	}
 	if opt.OnICE != nil {
 		opt.OnICE(ice)
@@ -131,7 +147,7 @@ func Dial(ctx context.Context, sg grant.SignedGrant, dev DeviceICE, sig signal.S
 	if timeout == 0 {
 		timeout = ICETimeout
 	}
-	if err := ice.Wait(ctx, timeout); err != nil {
+	if err := ice.WaitValid(ctx, timeout); err != nil {
 		cleanup()
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
@@ -147,11 +163,11 @@ func Dial(ctx context.Context, sg grant.SignedGrant, dev DeviceICE, sig signal.S
 	mc := path.NewMeter(path.NewRate(ice, g.Limits.Mbps))
 	_ = sm.Move(session.StateICE) // the device answer is in and ICE runs
 	s, err := session.Dial(ctx, session.Config{
-		CongestionControl: opt.CongestionControl,
-		WindowCeiling:     opt.WindowCeiling,
-		FixedFEC:          opt.FixedFEC,
-		LocalRateMbps:     opt.LocalRateMbps,
-		State:             sm, Key: opt.Key, Policy: grant.NewSessionPolicy(opt.Trust, sg, nil), ALPN: session.ALPNStandard, Path: mc, Meter: mc,
+		CongestionControl: opt.CongestionControl, BulkPolicy: opt.BulkPolicy, BulkShare: opt.BulkShare,
+		WindowCeiling: opt.WindowCeiling,
+		FixedFEC:      opt.FixedFEC,
+		LocalRateMbps: opt.LocalRateMbps,
+		State:         sm, Key: opt.Key, Policy: grant.NewSessionPolicy(opt.Trust, sg, nil), ALPN: session.ALPNStandard, Path: mc, Meter: mc,
 		Curves: opt.Curves, Logger: opt.Logger, Now: opt.Now,
 		OnClose: []func(){cleanup},
 	})

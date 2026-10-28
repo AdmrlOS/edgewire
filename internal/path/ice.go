@@ -43,6 +43,7 @@ type ICEConfig struct {
 	// RelayOnly gathers only relay candidates and refuses the peer's host and
 	// server-reflexive candidates (client path policy "relay only",
 	// spec/paths.md section 3).
+	LocalICE  *signal.ICEInfo // optional pre-POST credentials, generated locally
 	RelayOnly bool
 	// DirectOnly refuses peer relay candidates as well as local TURN gathering.
 	DirectOnly bool
@@ -99,6 +100,7 @@ type ICEPath struct {
 	packets      chan directPacket
 	directActive atomic.Bool
 	directTarget atomic.Pointer[socketTarget]
+	restartOut   atomic.Pointer[restartDelivery] // successful restart delivery or its bounded deadline
 	readChanged  chan struct{}
 	cfg          ICEConfig
 	agent        *ice.Agent
@@ -216,6 +218,15 @@ func NewICE(cfg ICEConfig) (*ICEPath, error) {
 		// a second later would need yet another restart. Keep probing 3 s.
 		ice.WithCheckInterval(CheckInterval),
 		ice.WithMaxBindingRequests(uint16(checkWindow / CheckInterval)),
+	}
+	if cfg.LocalICE != nil {
+		opts = append(opts, ice.WithLocalCredentials(cfg.LocalICE.Ufrag, cfg.LocalICE.Pwd))
+	}
+	if cfg.RelayOnly {
+		// Pion holds a relay pair back for 2 s so a direct pair can win the
+		// nomination. A relay-only client gathers no direct candidate and
+		// refuses the peer's, so there is nothing to wait for.
+		opts = append(opts, ice.WithRelayAcceptanceMinWait(0))
 	}
 	if cfg.IncludeLoopback {
 		opts = append(opts, ice.WithIncludeLoopback())
@@ -428,9 +439,38 @@ func (p *ICEPath) WaitGathered(ctx context.Context, max time.Duration) {
 func (p *ICEPath) onLocalCandidate(c ice.Candidate) {
 	p.mu.Lock()
 	sig, gen := p.sig, p.gen.Load()
+	out := p.restartOut.Load()
 	p.mu.Unlock()
 	if sig == nil {
 		return // not started yet; Start replays Local candidates
+	}
+	if out != nil {
+		select {
+		case <-out.done:
+			if !out.sent {
+				return
+			}
+		default:
+			select {
+			case <-out.done:
+				if !out.sent {
+					return
+				}
+			case <-out.ctx.Done():
+				// Completion cancels the send context too; if delivery won,
+				// do not randomly discard a late candidate in this select.
+				select {
+				case <-out.done:
+					if !out.sent {
+						return
+					}
+				default:
+					return // Local retains candidates for the ordered Resend.
+				}
+			case <-p.closed:
+				return
+			}
+		}
 	}
 	f := signal.Frame{T: signal.TEOF, G: gen}
 	if c != nil {
@@ -644,27 +684,54 @@ func (p *ICEPath) pump(ctx context.Context) {
 	}
 }
 
-// Wait blocks until ICE is connected, ctx is done or timeout elapses.
+// Wait blocks for nomination; recovery callers need the connected watcher.
 func (p *ICEPath) Wait(ctx context.Context, timeout time.Duration) error {
-	t := time.NewTimer(timeout)
-	defer t.Stop()
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
 	select {
 	case <-p.connected:
-		p.selMu.Lock()
-		have := p.selLocal != nil
-		p.selMu.Unlock()
-		if !have { // the pair callback may still be queued
-			if pr, err := p.agent.GetSelectedCandidatePair(); err == nil && pr != nil {
-				p.storePair(pr.Local, pr.Remote)
-			}
+		if pair, err := p.agent.GetSelectedCandidatePair(); err == nil && pair != nil {
+			p.storePair(pair.Local, pair.Remote)
 		}
 		return nil
-	case <-t.C:
-		return errors.New("path: ice connect timeout")
 	case <-ctx.Done():
 		return ctx.Err()
 	case <-p.closed:
 		return net.ErrClosed
+	}
+}
+
+// WaitValid returns as soon as data can flow, while regular nomination keeps
+// selecting the preferred path in the background.
+func (p *ICEPath) WaitValid(ctx context.Context, timeout time.Duration) error {
+	t := time.NewTimer(timeout)
+	defer t.Stop()
+	tick := time.NewTicker(10 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		if p.useValidPair() {
+			return nil
+		}
+		select {
+		case <-tick.C:
+			continue
+		case <-p.connected:
+			p.selMu.Lock()
+			have := p.selLocal != nil
+			p.selMu.Unlock()
+			if !have { // the pair callback may still be queued
+				if pr, err := p.agent.GetSelectedCandidatePair(); err == nil && pr != nil {
+					p.storePair(pr.Local, pr.Remote)
+				}
+			}
+			return nil
+		case <-t.C:
+			return errors.New("path: ice connect timeout")
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-p.closed:
+			return net.ErrClosed
+		}
 	}
 }
 

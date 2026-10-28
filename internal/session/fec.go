@@ -43,8 +43,9 @@ const (
 // FECSpec is the negotiated form of FECParams carried in flow_open and
 // echoed in flow_result.
 type FECSpec struct {
-	K     int    `cbor:"-"` // local test/helper configuration; never negotiated
-	Coder string `cbor:"coder,omitempty"`
+	K         int    `cbor:"-"` // local test/helper configuration; never negotiated
+	Unordered bool   `cbor:"unordered,omitempty"`
+	Coder     string `cbor:"coder,omitempty"`
 }
 
 func (p *FECParams) validate() error {
@@ -352,37 +353,41 @@ type fecRx struct {
 	onRecover func()
 	onLost    func(n int)
 
-	groups      map[uint32]*fecGroup
-	nextG       uint32
-	nextI       int
-	timer       *time.Timer
-	armed       bool
-	armG        uint32
-	armI        int
-	closed      bool
-	stats       FlowStats
-	rawRun      uint64
-	rlc         *rlcDecoder
-	rlcOriginal map[uint32]bool
+	groups       map[uint32]*fecGroup
+	nextG        uint32
+	nextI        int
+	timer        *time.Timer
+	armed        bool
+	armG         uint32
+	armI         int
+	closed       bool
+	unordered    bool
+	stats        FlowStats
+	rawRun       uint64
+	rlc          *rlcDecoder
+	rlcOriginal  map[uint32]bool
+	rlcDelivered map[uint32]bool
 }
 
 type fecGroup struct {
-	data     [][]byte
-	parity   [][]byte
-	k        int
-	seen     time.Time
-	arrived  []time.Time
-	parityAt time.Time
-	coder    Coder
-	repaired []bool
-	actual   int // source count after an authenticated partial-close repair
+	data      [][]byte
+	parity    [][]byte
+	k         int
+	seen      time.Time
+	arrived   []time.Time
+	parityAt  time.Time
+	coder     Coder
+	repaired  []bool
+	delivered []bool
+	actual    int // source count after an authenticated partial-close repair
 }
 
 func newFECRx(k int, c Coder, window time.Duration, out func([]byte), onRecover func(), onLost func(int)) *fecRx {
 	if window <= 0 {
 		window = defaultFECWindow
 	}
-	return &fecRx{k: k, coder: c, window: window, out: out, onRecover: onRecover, onLost: onLost, groups: map[uint32]*fecGroup{}}
+	r := &fecRx{k: k, coder: c, window: window, out: out, onRecover: onRecover, onLost: onLost, groups: map[uint32]*fecGroup{}}
+	return r
 }
 
 func (r *fecRx) close() {
@@ -506,6 +511,7 @@ func (r *fecRx) frame(b []byte) {
 	if x.coder == nil {
 		x.coder = coder
 		x.repaired = make([]bool, max(k, 1))
+		x.delivered = make([]bool, max(k, 1))
 		x.parity = make([][]byte, coder.Parity())
 	}
 	if x.k != k || x.coder.Parity() != coder.Parity() {
@@ -546,6 +552,21 @@ func (r *fecRx) frame(b []byte) {
 	default:
 		return
 	}
+	if r.unordered {
+		r.recover(x)
+		for i := 0; i < len(x.data); i++ {
+			if x.actual > 0 && i >= x.actual {
+				break
+			}
+			if x.data[i] == nil || x.delivered[i] {
+				continue
+			}
+			if p, ok := payload(x.data[i]); ok {
+				r.out(append([]byte(nil), p...))
+				x.delivered[i] = true
+			}
+		}
+	}
 	r.drain()
 }
 
@@ -566,8 +587,10 @@ func (r *fecRx) drain() {
 			}
 			break
 		}
-		if p, ok := payload(x.data[r.nextI]); ok {
-			r.out(append([]byte(nil), p...))
+		if !r.unordered {
+			if p, ok := payload(x.data[r.nextI]); ok {
+				r.out(append([]byte(nil), p...))
+			}
 		}
 		r.advance()
 	}

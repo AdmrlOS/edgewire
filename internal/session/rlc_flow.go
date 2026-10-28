@@ -58,6 +58,7 @@ func (r *fecRx) frameRLC(b []byte) {
 	if r.rlc == nil {
 		r.rlc = newRLCDecoder(64)
 		r.rlcOriginal = map[uint32]bool{}
+		r.rlcDelivered = map[uint32]bool{}
 	}
 	if b[0] == 0 {
 		if len(b) > 65540 {
@@ -82,6 +83,17 @@ func (r *fecRx) frameRLC(b []byte) {
 			return
 		}
 	}
+	if r.unordered {
+		for id, s := range r.rlc.known {
+			if int32(id-r.nextG) < 0 || r.rlcDelivered[id] {
+				continue
+			}
+			if p, ok := payload(s); ok {
+				r.out(append([]byte(nil), p...))
+				r.rlcDelivered[id] = true
+			}
+		}
+	}
 	r.drainRLC()
 }
 func (r *fecRx) drainRLC() {
@@ -94,7 +106,10 @@ func (r *fecRx) drainRLC() {
 		if !ok {
 			break
 		}
-		r.out(append([]byte(nil), p...))
+		if !r.unordered {
+			r.out(append([]byte(nil), p...))
+		}
+		delete(r.rlcDelivered, r.nextG)
 		r.stats.Observed++
 		if !r.rlcOriginal[r.nextG] {
 			r.stats.LostRaw++
@@ -105,6 +120,11 @@ func (r *fecRx) drainRLC() {
 		}
 		delete(r.rlcOriginal, r.nextG)
 		r.nextG++
+	}
+	for id := range r.rlcDelivered {
+		if int32(id-r.nextG) < 0 {
+			delete(r.rlcDelivered, id)
+		}
 	}
 	for id := range r.rlcOriginal {
 		if int32(r.nextG-id) > 64 {

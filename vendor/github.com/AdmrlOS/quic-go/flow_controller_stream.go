@@ -10,6 +10,7 @@ import (
 )
 
 type streamFlowController struct {
+	maxStreamGaps int
 	receiveFlowController
 
 	bytesSent     protocol.ByteCount

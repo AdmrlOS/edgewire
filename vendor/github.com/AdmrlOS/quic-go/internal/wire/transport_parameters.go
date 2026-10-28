@@ -343,8 +343,10 @@ func (p *TransportParameters) readNumericTransportParameter(b []byte, paramID tr
 	case maxDatagramFrameSizeParameterID:
 		p.MaxDatagramFrameSize = protocol.ByteCount(val)
 	case minAckDelayParameterID:
-		mad := time.Duration(val) * time.Microsecond
-		if mad < 0 {
+		mad := time.Duration(math.MaxInt64)
+		if val <= uint64(math.MaxInt64/time.Microsecond) {
+			mad = time.Duration(val) * time.Microsecond
+		} else {
 			mad = math.MaxInt64
 		}
 		p.MinAckDelay = &mad

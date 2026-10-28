@@ -35,7 +35,7 @@ type Stream struct {
 
 func newStream(qs *quic.Stream, c *Conn, target string, server bool, p Priority) *Stream {
 	s := &Stream{qs: qs, c: c, target: target, server: server, prio: p, metered: server,
-		ent: schedEntry{w: p.Weight()}, done: make(chan struct{})}
+		ent: schedEntry{w: p.Weight(), bulk: p < High}, done: make(chan struct{})}
 	if server {
 		c.smu.Lock()
 		c.streams[s] = struct{}{}

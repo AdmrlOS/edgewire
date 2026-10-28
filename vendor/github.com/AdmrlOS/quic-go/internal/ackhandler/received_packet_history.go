@@ -20,6 +20,10 @@ type receivedPacketHistory struct {
 	ranges []interval // maximum length: protocol.MaxNumAckRanges
 
 	deletedBelow protocol.PacketNumber
+	prunedBelow  protocol.PacketNumber
+	// Only negotiated application-data ACK frequency changes duplicate admission
+	// when ranges are evicted. Initial, Handshake and disabled mode retain admrl.4.
+	retainPrunedFloor bool
 }
 
 func newReceivedPacketHistory() *receivedPacketHistory {
@@ -40,6 +44,10 @@ func (h *receivedPacketHistory) ReceivedPacket(p protocol.PacketNumber) bool /* 
 	// This is a DoS defense against a peer that sends us too many gaps.
 	if len(h.ranges) > protocol.MaxNumAckRanges {
 		h.ranges = slices.Delete(h.ranges, 0, len(h.ranges)-protocol.MaxNumAckRanges)
+		h.prunedBelow = max(h.prunedBelow, h.ranges[0].Start)
+		if h.retainPrunedFloor {
+			h.deletedBelow = max(h.deletedBelow, h.prunedBelow)
+		}
 	}
 	return isNew
 }
