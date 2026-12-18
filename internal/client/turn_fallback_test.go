@@ -27,7 +27,7 @@ func (s relayOnlySignal) Send(ctx context.Context, f signal.Frame) error {
 }
 
 // A real TURN server that refuses permissions models coturn's private-peer
-// ACL, as encountered by a backend pod connecting to a private lab device.
+// ACL, as seen when a client inside a restricted network connects to a device.
 // Customer sessions have no packet relay over signalling (spec/paths.md
 // section 1): the dial fails with NO_PATH instead of falling back.
 func TestDialFailsWithoutFallbackAfterTURNPermissionDenied(t *testing.T) {

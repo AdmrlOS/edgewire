@@ -1,8 +1,10 @@
-# Grants (grant version 3)
+# Grants (grant versions 3 and 5)
 
 Normative. Defines the customer grant. Internal (rescue) grants carry their own
-internal version and are not specified here; no other customer grant version
-exists and every other `v` is rejected.
+internal version and are not specified here. The customer grant versions are 3
+and 5 (section 1.3); every other `v` is rejected. 4 is never a customer grant
+version (`vectors/device_open.json` and `vectors/grant_successor.json` pin it
+as unsupported and invalid).
 
 ## 1. Structures
 
@@ -16,20 +18,21 @@ payload schemas. JSON form (HTTPS): same key names,
 byte strings in standard base64.
 
 `KID(pub)` = lower-case hex of the first 8 bytes of SHA-256(`ed25519_pub` ||
-`mldsa65_pub`).
+`mldsa65_pub`) for an ML-DSA-65 key; for a key of any other algorithm, the
+first 8 bytes of its fingerprint (section 1.3).
 
-### 1.1 Grant map (v3)
+### 1.1 Grant map (v3, v5)
 
 | key | type | rule |
 |---|---|---|
-| `v` | uint | MUST be 3 |
+| `v` | uint | 3 or 5 (section 1.3) |
 | `rev` | uint | revision, MUST be at least 1; 1 on first issue, strictly increasing across every re-issue of the same `sid` (section 5) |
 | `application` | tstr | MUST be `workload-forward` |
 | `sid` | tstr | `^ew_[0-9a-f]{20}$` |
 | `org`, `dev` | tstr | lower-case UUID |
 | `principal` | tstr | `user:<id>` or `service_account:<id>` |
 | `scope` | tstr | MUST be `standard` and equal the scope of the trust entry for `kid` |
-| `client_pub`, `device_pub` | map | `{ "ed25519": bstr(32), "mldsa65": bstr(1952) }` |
+| `client_pub`, `device_pub` | map | v3: `{ "ed25519": bstr(32), "mldsa65": bstr(1952) }`; v5: the tagged form of section 1.3 |
 | `targets` | [tstr] | 1..32 service names, each `^[a-z][a-z0-9_-]{0,63}$`, sorted ascending bytewise, no duplicates, none equal to `ssh`, `exec`, `debug` |
 | `paths` | map | `{ "relay": bool }` (customer grants have no NATS packet path) |
 | `ice_servers` | [map] | 0..8; `{ "urls":[tstr], "username": tstr, "credential": tstr }`; schemes `stun stuns turn turns`; TURN entries need credentials; if `paths.relay` is false there MUST be no `turn`/`turns` entry |
@@ -49,11 +52,55 @@ informational for the device and authoritative for the pool key in
 
 ### 1.2 Trust entries
 
-A verifier holds a set of `{kid, scope, ed25519, mldsa65}`. Distribution format
-(JSON array, padded URL-safe base64 halves, `kid` MUST equal `KID(pub)`, empty
-array is an error) is in `control-plane.md` section 6. A customer client MUST
-verify against `scope: "standard"` entries only. Entries with `scope: "rescue"`
-MUST be ignored by customer clients and customer device handlers.
+A verifier holds a trust set of issuer entries `{kid, scope, ed25519, mldsa65,
+not_before?, not_after?}`. Issuer entries come from issuer certificates verified
+against embedded root keys, or are legacy issuer entries trusted directly; both are
+defined in `trust.md` (sections 3 and 5). Root entries are never used to verify a
+grant. The trust file format (JSON array, padded URL-safe base64 halves, `kid`
+MUST equal `KID(pub)`, `role` `root|issuer` defaulting to `issuer`, empty array
+is an error) is in `control-plane.md` section 6. A customer client MUST verify
+against `scope: "standard"` entries only. Entries with `scope: "rescue"` MUST be
+ignored by customer clients and customer device handlers.
+
+### 1.3 Identity keys with their algorithm (grant v5)
+
+A client or device identity key is Ed25519 plus one post-quantum key: ML-DSA-65
+(the legacy half) or ML-DSA-87 (FIPS 204). Two public key forms:
+
+```
+legacy form = { "ed25519": bstr(32), "mldsa65": bstr(1952) }              ; ML-DSA-65 only
+tagged form = { "ed25519": bstr(32), "pq": { "alg": tstr, "key": bstr } } ; alg "ML-DSA-65" (1952) or "ML-DSA-87" (2592)
+```
+
+`alg` is the registry name of `trust.md` section 2.1. A key map has exactly the
+keys of one form; `pq` has exactly `alg` and `key`; any other `alg` (including
+`Ed25519` and `SLH-DSA-SHA2-192s`) or a key of the wrong size is invalid.
+
+Version choice: the issuer mints **v5 when either `client_pub` or `device_pub`
+is not ML-DSA-65**, else v3. A v3 grant carries both keys in the legacy form and
+is byte-for-byte the grant of before v5. A v5 grant carries both keys in the
+tagged form, an ML-DSA-65 key included. All other keys and rules of section 1.1
+are the same for both versions. The SignedGrant envelope and the issuer
+signature (section 2) are unchanged: issuer keys stay Ed25519 + ML-DSA-65.
+
+Derived values of a key:
+
+```
+fingerprint   = SHA-256("admrl-identity/v2" || 0x00 || ed25519 || alg || 0x00 || pq key)   ; alg ASCII, any algorithm
+identity hash = SHA-256(ed25519 || mldsa65) for ML-DSA-65 (unchanged), fingerprint otherwise
+KID           = lower-case hex of the first 8 bytes of the identity hash
+```
+
+An ML-DSA-65 key keeps its first-form identity hash and KID in either form, so
+the name of a key never depends on the version of the object it appears in.
+
+A signature by an identity key is `sig_ed25519` plus, for ML-DSA-65,
+`sig_mldsa65` (bstr), or for any other algorithm
+`sig_pq = { "alg": tstr, "kid": tstr, "sig": bstr }` with `alg` the key's
+algorithm and `kid` its KID; a verifier requires exactly the form its key
+calls for (`wire.md` section 6.3). The client advertises the grant versions it
+verifies in the session request (`control-plane.md` section 4.1).
+Vectors: `vectors/identity_v2.json`.
 
 ## 2. Signing
 
@@ -68,18 +115,24 @@ renewing or upgrading) MUST, in this order:
 
 1. Decode `grant` as a CBOR map with no duplicate keys, exactly the keys of
    section 1.1, correct types.
-2. Look up `kid` in its trust set; reject if unknown. Both signatures MUST verify
-   over the received bytes. The entry's `scope` MUST equal `grant.scope`.
-3. Require `v == 3`, `application == "workload-forward"`, `scope == "standard"`.
+2. Look up `kid` among the issuer entries of its trust set (`trust.md` section
+   3.3; root entries do not count); reject if unknown, revoked or outside the
+   entry's `not_before`/`not_after` (30 s skew). Both signatures MUST verify over
+   the received bytes. The entry's `scope` MUST equal `grant.scope`, and
+   `grant.exp` MUST NOT exceed the entry's `not_after`.
+3. Require `v` 3 or 5, `application == "workload-forward"`, `scope == "standard"`.
+   A verifier MAY refuse an unknown `v` before rule 1 (the reference
+   implementation does, with a typed unsupported-version error).
 4. Check `sid`, `org`, `dev` formats, `principal` prefix, `targets` constraints
    (count, regex, order, uniqueness, reserved names), `paths` has only `relay`,
    `ice_servers` constraints, `preset`, and `overrides`/`limits`/`liveness` bounds.
 5. Check `exp - nbf <= 3600`.
 6. Check time: reject if `now + 30 s < nbf` or `now - 30 s >= exp`.
-7. Check public key lengths.
+7. Check public key lengths and algorithms, and that both keys are in the form
+   of `v` (section 1.3).
 8. A client additionally MUST check `grant.dev` equals the device it asked for,
    `grant.org` the organisation it asked for, and `grant.client_pub` equals its
-   own session public key.
+   own session public key (the same algorithm and bytes, in either form).
 9. A device additionally MUST check `grant.dev` equals its own device id,
    `grant.device_pub` equals its own public key, and that every entry of
    `targets` is a service currently offered for this application
@@ -152,7 +205,9 @@ been closed.
 ## 7. Test vectors
 
 `vectors/grant_v3.json`: encode of a v3 grant with `rev` and sorted targets,
-signatures, `kid`; `vectors/grant_successor.json`: pairs (old, nu) with the
+signatures, `kid`; `vectors/identity_v2.json`: v5 grants, key forms,
+fingerprints and KIDs, and the refusals of section 1.3;
+`vectors/grant_successor.json`: pairs (old, nu) with the
 expected verdict for each rule 5 case (renewal, upgrade, shrink, mixed,
 stale `rev`, changed `ice_servers`, changed `principal`, changed `liveness`, 17th upgrade). See
 `vectors/CASES.md`.

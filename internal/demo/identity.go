@@ -23,7 +23,11 @@ func WriteIdentity(w io.Writer, s edgewire.IdentityInfo, show bool) error {
 		if _, err := fmt.Fprintf(w, "%s hybrid_sha256=%s\n", role.name, role.key.SHA256); err != nil {
 			return err
 		}
-		for _, key := range []edgewire.PublicKeyInfo{role.key.Ed25519, role.key.MLDSA65} {
+		pq := role.key.MLDSA65
+		if pq.Algorithm == "" { // ML-DSA-87 identity
+			pq = role.key.PQ
+		}
+		for _, key := range []edgewire.PublicKeyInfo{role.key.Ed25519, pq} {
 			if _, err := fmt.Fprintf(w, "  %s sha256=%s\n", key.Algorithm, key.SHA256); err != nil {
 				return err
 			}

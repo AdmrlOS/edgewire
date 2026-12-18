@@ -40,3 +40,15 @@ func LastInbound(p *ICEPath) time.Time {
 	}
 	return last
 }
+
+// SetUpgradeTiming replaces the direct-upgrade probe schedule (before Start).
+func SetUpgradeTiming(p *ICEPath, first, hold, most time.Duration) {
+	p.upFirst, p.upHold, p.upMax = first, hold, most
+}
+
+// UpgradeProbes counts renomination requests the upgrade loop has sent.
+func UpgradeProbes(p *ICEPath) int64 { return p.upProbes.Load() }
+
+// SetLegacyPairEvents makes p report every selection callback as a path
+// change, like an endpoint without the direct upgrade (before Start).
+func SetLegacyPairEvents(p *ICEPath) { p.legacyPairEvents = true }

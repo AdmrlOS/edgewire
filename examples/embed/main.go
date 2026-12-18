@@ -21,8 +21,8 @@ func main() {
 		Service: os.Getenv("SERVICE"), Credential: os.Getenv("ADMRL_TOKEN"),
 		APIURL: os.Getenv("ADMRL_API"),
 	}
-	if opt.DeviceID == "" || opt.OrgID == "" || opt.Service == "" || opt.Credential == "" {
-		log.Fatal("set DEVICE, ADMRL_ORG, SERVICE and ADMRL_TOKEN for your configured workload service")
+	if opt.DeviceID == "" || opt.Service == "" {
+		log.Fatal("set DEVICE and SERVICE for your configured workload service; credentials and ADMRL_ORG resolve as in API.md")
 	}
 	conn, err := edgewire.Open(ctx, opt)
 	if err != nil {

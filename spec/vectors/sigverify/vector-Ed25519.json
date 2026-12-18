@@ -1,0 +1,8 @@
+{
+ "alg": "Ed25519",
+ "tool": "OpenSSL 4.1.1 1 Dec 2026 (Library: OpenSSL 4.1.1 1 Dec 2026)",
+ "made": "openssl genpkey -algorithm ED25519; openssl pkeyutl -sign -rawin (testdata/make-vectors.sh); private key deleted",
+ "pub": "84caef342f33967bd111bd07f14c4a87a21ba00a9043108c30091b5010d52cca",
+ "msg": "61646d6972616c207369677665726966792066726f7a656e20766563746f723a20456432353531390a",
+ "sig": "b3e6c8942b5f3e2bb71b0ae016f20f344574fde72b2bf30e1543431a07fae857d3d47c2c4f7b65fd13be93fea640097c53511086b41930830f75cd25bbdebc0d"
+}

@@ -17,6 +17,11 @@ without prefix. Every vector file has `{"version": "3.0", "cases": [...]}`.
 | `usage.json` | v2 usage record: payload-byte deltas, deterministic CBOR, domain `admrl-edgewire-usage`, both signatures; a wrong-domain record that MUST be rejected |
 | `device_open.json` | scripted ew.open mutations and expected codes (size, CBOR, non-v3, signature, device and expiry), verified by platform/device |
 | `turn.json` | TURN REST credentials |
+| `trust.json` | issuer certificates, revocation lists, trust files, chain verdicts (`trust.md` section 11) |
+| `trust_v2.json` | version 2 signed objects (tagged `sigs`) and root entries with `keys`: verdicts and details (`trust.md` section 11.1); SLH-DSA signatures frozen (OpenSSL), regenerated only with `-update-v2` |
+| `sigverify/vector-*.json`, `sigverify/make-vectors.sh` | one OpenSSL-made signature per registry algorithm (`trust.md` section 2.1), copied unchanged from admrl-core `sigverify/testdata` (commit a615306); read by `internal/sigalg` |
+| `identity_v2.json` | identity keys with their algorithm (`grant.md` 1.3): ML-DSA-87 and ML-DSA-65 keys from fixed seeds in both forms, fingerprint input and value, identity hash, KID; grant v5 (ML-DSA-65 client with ML-DSA-87 device, both ML-DSA-87) and the v3 control; Auth v1 and v2 under v5; device certificate and LAN credential v2; LANAuth v2; a usage record with `sig_pq`; refusals (wrong key form for the version, both forms, an SLH-DSA identity key, v4, v6, LAN v3, Auth v1 form from an ML-DSA-87 key, wrong `sig_pq` kid, retired usage domain). `spec/identity_v2_vectors_test.go` also pins that the verifiers of the previous versions refuse every new object |
+| `lan.json` | device certificates, LAN credentials, LAN Auth transcripts, discovery names, LAN bindings and negative verdicts with close codes (`lan.md` section 10; version `lan-1`) |
 
 Values that are shared between files MUST stay byte-identical.
 
@@ -148,3 +153,23 @@ Issuer [I0]: endpoint matrix of `control-plane.md` (statuses and `error_code` fo
 each failure), upgrade authorisation matrix (other principal, token scope,
 unconfigured service, 33rd target, 17th upgrade), exact-target minting,
 `paths` never carries `nats`, TURN credentials only when entitled; a request without
+
+LAN (`lan.md`; client role in the reference SDK, device role by scripted peer):
+- Decision rule (fake control plane): DNS failure, connect timeout, a stall past the
+  5 s first-response budget, a non-envelope 502/503, a reset connection and
+  `device_unreachable` (504 or 409) each fall back to LAN; 401, 403, 404 and an
+  enveloped 500/503 never do. The cloud-down marker is set except for
+  `device_unreachable`; while it is set the next Open makes no control-plane call; after
+  30 s the cloud is tried again; an established LAN session survives the recovery.
+- `lan = never` never uses LAN; `lan = only` makes no control-plane call; without a
+  stored credential covering (device, service) `auto` is the cloud Open unchanged.
+- LAN session over real UDP: `lw_` SID equal on both sides, path `direct`, streams to
+  credential targets only, renewal answered `UNSUPPORTED`, a device refusal surfaces
+  its close code, a holder key other than `holder_pub` fails Auth, a peer offering
+  neither registered ALPN fails the handshake, a removed ALPN stops being offered, the
+  pre-auth cap holds, an explicit address of another device fails 4.2.
+- Discovery (loopback): answers only `N(C)` A/AAAA by unicast; an unkeyed (`<uuid>.local`)
+  or wrong-key name, PTR/SRV/TXT/ANY and QM-from-5353 questions get no answer; the
+  responder sends nothing unsolicited.
+- Store: group/world-readable or symlinked `holder.key`, symlinked or world-writable
+  credential files and credentials of another holder are not used.

@@ -28,7 +28,7 @@ and signed grant schemas remain strictly validated independently.
 Statuses: 400 invalid request (`bad_request`, `invalid_grant`), 401 not
 authenticated, 402 account locked, 403 forbidden (`forbidden`, `out_of_scope`,
 `edgewire_not_entitled`, `unsupported_credential`), 404 (`not_found`,
-`no_device_identity`, `target_not_configured`), 409 (`device_unsupported`,
+`no_device_identity`, `target_not_configured`), 409 (`device_unsupported`, `client_upgrade_required`,
 `target_not_configured` when the device refuses), 413, 429 (`too_many_sessions`,
 `limit_exceeded`, `device_busy`, `too_many_tokens`, `upgrade_limit`), 500
 (`grant_rejected`: an issuer bug), 502 (`device_rejected`), 503 (`unavailable`),
@@ -44,6 +44,8 @@ authenticated, 402 account locked, 403 forbidden (`forbidden`, `out_of_scope`,
 
 `{ "ed25519": string, "mldsa65": string }`: the client's ephemeral session
 public key halves, padded URL-safe base64 (RFC 4648 section 5 with `=`).
+The reference SDK's session keys are ML-DSA-65, so a grant stays v3 unless the
+device key is not ML-DSA-65 (`grant.md` 1.3).
 
 ### 2.3 Service
 
@@ -58,7 +60,9 @@ Accepted credentials: any credential the platform resolves to a user or service
 account principal for that organisation (portal session, CLI token, personal API
 token, service account credential; the exact header forms are those of the
 platform's API reference security schemes). An already-exchanged `admrl_ew_` token
-is NOT accepted here.
+is NOT accepted here. The SDK sends only CLI tokens and service-account JWTs
+(obtained via `POST /v1/oauth/token`, `client-api.md` section 2.1.2); it never
+sends a personal API token.
 
 Request (optional body):
 ```
@@ -78,7 +82,9 @@ The token is shown once. A subject holds at most 100 live tokens (429
 `unsupported_credential`.
 
 `DELETE /v1/edgewire/token/{id}` revokes a token and its live sessions
-(same auth as the exchange). `subject.id` is the principal id used in the client
+(same auth as the exchange). The SDK requests `ttl_seconds: 900` and revokes the
+tokens it minted when its client closes, which keeps a subject well below the
+live-token limit. `subject.id` is the principal id used in the client
 pool key.
 
 ## 4. Session API
@@ -99,11 +105,19 @@ Request {
   "overrides": object?,          // grant overrides, validated by the issuer
   "client_pub": ClientPub,
   "nats_pub": string,            // client's ephemeral signalling public key (NKey user public key)
-  "liveness": string | object?   // "fast" (default) | "economy" | { ice_keepalive_ms, ice_disconnected_min_ms, ice_disconnected_max_ms, restart_grace_ms }
+  "liveness": string | object?,  // "fast" (default) | "economy" | { ice_keepalive_ms, ice_disconnected_min_ms, ice_disconnected_max_ms, restart_grace_ms }
+  "versions": [uint]?            // grant versions the client verifies, e.g. [3, 5]; absent means [3]
 }
 ```
 
-The issuer MUST mint exactly `targets` (never more) as a grant v3. It resolves
+`versions` lets the issuer refuse up front instead of minting a grant the client
+cannot read: when the device's key (or the client's) calls for a grant version
+(`grant.md` 1.3) that `versions` does not list, the issuer answers 409
+`client_upgrade_required` before asking the device. The issuer MUST accept the
+field (and ignore versions it does not know) before any client sends it.
+
+The issuer MUST mint exactly `targets` (never more) as a grant v3, or v5 when a key
+calls for it (`grant.md` 1.3). It resolves
 `liveness` to the three numbers of `paths.md` section 7.1, validates their ranges
 (400 `bad_request` when out of range) and MAY clamp them toward Economy by policy
 (for example for a device on a metered link); the signed `liveness` in the grant is
@@ -115,16 +129,19 @@ a `msg` telling the user to update the device agent.
 Response data {
   "session_id": string, "device_id": uuid, "device_name": string?, "org_id": uuid,
   "signed_grant": SignedGrant,
+  "issuer_cert": SignedObject?,  // certificate of the grant's signing key (trust.md section 7)
   "device_ice": { "ufrag": string, "pwd": string, "candidates": [string] },
   "services": [Service],         // the requested services with their protocols
   "nats_urls": [string], "nats_jwt": string, "inbox_prefix": string,
-  "expires_at": RFC3339
+  "expires_at": RFC3339,
+  "lan_available": bool?         // lan.md 3.2.1: the client may keep a LAN credential
 }
 ```
 
 Errors, in addition to section 1: 403 `edgewire_not_entitled` (checked after
 authorisation, so an unauthorised caller learns nothing about the device); 404
 `target_not_configured` before the device is asked; 409 `device_unsupported`,
+409 `client_upgrade_required` (section 4.1 `versions`),
 409 `target_not_configured` (the device refused); 429 `too_many_sessions`
 (per-device concurrent session cap), `device_busy`, `limit_exceeded`; 504
 `device_unreachable`.
@@ -139,7 +156,7 @@ authorisation, so an unauthorised caller learns nothing about the device); 404
 `POST /v1/edgewire/sessions/{sid}/renew`
 ```
 Request  { "signed_grant": SignedGrant, "nats_pub": string? }
-Response { "signed_grant": SignedGrant, "expires_at": RFC3339, "nats_jwt": string? }
+Response { "signed_grant": SignedGrant, "issuer_cert": SignedObject?, "expires_at": RFC3339, "nats_jwt": string? }
 ```
 The issuer verifies its own signature on the presented grant, re-runs the
 session-opening authorisation for every target in it, and returns a successor
@@ -169,6 +186,7 @@ Request  { "signed_grant": SignedGrant,      // the last grant the client's devi
            "add_targets": [string],         // 1..8 services not in that grant
            "nats_pub": string? }
 Response { "signed_grant": SignedGrant,      // successor, same sid, rev = recorded highest + 1
+           "issuer_cert": SignedObject?,    // as for open
            "expires_at": RFC3339, "nats_jwt": string?,
            "services": [Service] }          // protocols of the added services
 ```
@@ -189,11 +207,23 @@ delivers the grant on the control stream (`wire.md` section 6.4).
 
 ### 4.6 Trust
 
-`GET /v1/edgewire/trust` (authenticated) returns `data`: an array of
+`GET /v1/edgewire/trust` (authenticated) returns `data`: a `TrustBundle`
+(`trust.md` section 7) in JSON: `{ "root_kids", "issuer_certs", "revocations",
+"legacy", "server_time" }`. `legacy` is the pre-chain array of
 `{ "kid", "scope", "ed25519", "mldsa65" }` (padded URL-safe base64 halves, `kid`
-equal to `KID(pub)`). The clients' built-in roots are authoritative; this
-endpoint exists to detect rotation (a client MAY warn when the served set contains
-a `standard` key it does not trust) and for private installations.
+equal to `KID(pub)`) and is served until the retirement of `trust.md` section 8.
+A client trusts nothing in the bundle by itself: certificates and lists are
+verified against the client's embedded roots (`trust.md` sections 3.2 and 4.2) and
+`legacy` entries are informative (a client MAY warn when it does not trust one).
+Clients use the endpoint to refresh certificates and revocation lists ahead of
+offline use. A customer client MUST ignore every `rescue` object in it.
+
+`issuer_cert` in the open, renew and upgrade responses is the certificate of the
+key that signed `signed_grant`; it is absent only while that key is a legacy entry
+without certificate. A client MUST verify it (`trust.md` section 3.2) before the
+grant and MUST reject a grant whose `exp` exceeds the certificate `exp`
+(`trust.md` section 3.3). Every grant-signing key's certificate MUST also be in the
+bundle.
 
 ## 5. Issuer obligations (I0)
 
@@ -210,12 +240,28 @@ a `standard` key it does not trust) and for private installations.
   relay; otherwise `paths.relay = false` and no TURN entry.
 - Session cap per device for customer sessions, enforced atomically with the
   record insert.
+- Sign only with keys trusted per `trust.md` (certified or legacy), never past the
+  signing key's certificate `exp` (`trust.md` section 7), and serve the
+  certificate in band and in the bundle.
 
 ## 6. Trust file format
 
-JSON array: `[ { "kid": "...", "scope": "standard", "ed25519": "<b64url>",
-"mldsa65": "<b64url>" } ]`. Padded URL-safe base64. `kid` MUST equal `KID(pub)`.
-Empty array MUST be rejected. Overlapping entries (rotation) are allowed.
+JSON array of trust entries, normative definition in `trust.md` section 5.3:
+
+```
+[ { "kid": "...", "scope": "standard", "role": "root",
+    "ed25519": "<b64url>", "mldsa65": "<b64url>" },
+  { "kid": "...", "scope": "standard",             // role absent = "issuer" (legacy)
+    "ed25519": "<b64url>", "mldsa65": "<b64url>", "not_after": 1798761600 } ]
+```
+
+Padded URL-safe base64. `kid` MUST equal `KID(pub)`. `role` is `root` or `issuer`
+and defaults to `issuer`, so a pre-chain file keeps its meaning (every entry a
+directly trusted issuer key). At most 2 roots per scope; an empty array, a KID
+listed twice, an unknown `role` or member MUST be rejected. Overlapping issuer
+entries and two roots (rotation) are allowed. Embedded sets, the
+`ADMRL_EDGEWIRE_TRUST` file and explicit trust bytes all use this format; an
+override replaces the embedded set entirely.
 
 ## 7. Signalling transport (NATS)
 
@@ -272,7 +318,8 @@ verifies every payload against its trust set, and refuses oversized payloads
 (64 KiB). It signs NATS nonces with its NATS key, so it MUST refuse nonces that
 are long or contain bytes outside base64url (a hostile server must not obtain
 signatures over chosen content). The device trust set is delivered by the platform's
-device-authentication responses and is not specified here.
+device-authentication responses as a `TrustBundle` (`trust.md` section 7) verified
+against the device's embedded roots; that transport is not specified here.
 
 ## 9. Rescue and internal endpoints (out of scope)
 

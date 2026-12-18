@@ -2,6 +2,7 @@ package path
 
 import (
 	"context"
+	"net"
 	"net/netip"
 	"time"
 
@@ -181,6 +182,7 @@ func (p *ICEPath) netLoop() {
 		default:
 		}
 		p.onNetChange()
+		p.nudgeUpgrade()
 	}
 }
 
@@ -223,6 +225,7 @@ func (p *ICEPath) regatherRestored() {
 	p.mu.Lock()
 	g := p.g
 	remote, _ := p.agent.GetRemoteCandidates()
+	p.forgetPair()
 	err := p.agent.Restart(g.ownUfrag, g.ownPwd)
 	if err == nil {
 		err = p.agent.SetRemoteCredentials(g.peerUfrag, g.peerPwd)
@@ -249,7 +252,8 @@ func (p *ICEPath) regatherRestored() {
 
 // selectedBaseGone reports whether the base (host) address behind the selected
 // local candidate is no longer configured. Host pairs are exact; for
-// server-reflexive and relayed pairs the base is the candidate's related
+// server-reflexive and relayed pairs the base is the local socket the mapping
+// or allocation was learnt on (socketNet.base), never the signalled related
 // address; if that is unknown, any address removed since the pair was selected
 // counts. Without a selected pair (mid-restart) the pair's base is unknown and
 // a removed address since the restart began counts.
@@ -270,8 +274,8 @@ func (p *ICEPath) selectedBaseGone() bool {
 		base := ""
 		if sel.Type() == ice.CandidateTypeHost {
 			base = sel.Address()
-		} else if ra := sel.RelatedAddress(); ra != nil {
-			base = ra.Address
+		} else if p.sockets != nil {
+			base, _, _ = net.SplitHostPort(p.sockets.base(sel))
 		}
 		if a, err := netip.ParseAddr(base); err == nil && !a.IsUnspecified() {
 			return !has(a.WithZone("").Unmap())

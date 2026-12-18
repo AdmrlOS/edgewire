@@ -22,17 +22,102 @@ optional diagnostics of section 8.
 | Input | Req | Default | Meaning |
 |---|---|---|---|
 | `device` | yes | | device UUID |
-| `org` | yes | | organisation UUID (sent as `X-Organization-ID`) |
+| `org` | no | resolved (below) | organisation UUID (sent as `X-Organization-ID`); after resolution it is required |
 | `service` | yes | | name of a service from the device's workload configuration |
 | `reliability` | no | Reliable | `Reliable`, `Deadline(D)`, `Lossy(L, T[, O])` (`reliability.md`) |
 | `priority` | no | normal | low, normal, high (critical is not offered) |
-| `credential` | no | environment variable `ADMRL_TOKEN` | portal session token, CLI token, API token or service-account credential, or an EdgeWire token (prefix `admrl_ew_`) |
-| `api_url` | no | `https://api.admrl.co` (env `ADMRL_API`) | control-plane base URL |
+| `credential` | no | resolution chain (below) | bearer credential (`admrl_ew_` EdgeWire token, `admrl_cli_` CLI token, service-account JWT) or a service-account key document (section 2.1.2) |
+| `api_url` | no | resolved (below) | control-plane base URL |
 | `path_policy` | no | auto | auto, direct-only, relay-only (`paths.md` section 3) |
 | `deadline_transport` | no | auto | Deadline only: `auto`, `stream`, `datagram` (`reliability.md` section 5.2) |
 | `liveness` | no | Fast | `Fast` (keepalive 500 ms, disconnected 1.5 s, grace 250 ms), `Economy` (2 s, 5 s, 1 s) or explicit durations within `paths.md` section 7.1 bounds |
 | `pool_idle` | no | 30 s | how long an unused pooled session stays open (0 = close at once) |
 | `logger` | no | silent | diagnostics sink; MUST NOT receive secrets |
+| `lan` | no | auto | `auto`, `never`, `only`: when LAN sessions are used (`lan.md` section 6.1). `auto` without a stored LAN credential covering (device, service) is exactly the cloud Open |
+| `lan_addr` | no | none | explicit device address `host[:port]` tried when discovery gets no answer (`lan.md` section 5.3) |
+| `lan_dir` | no | resolved (`lan.md` 6.3) | LAN holder key and credential store (client-wide) |
+
+### 2.1.1 Credential, organisation and API resolution
+
+The credential is resolved first, from the first source in this fixed order that
+yields one:
+
+1. the `credential` input;
+2. environment variable `ADMRL_TOKEN`;
+3. `ADMRL_SERVICE_ACCOUNT_KEY` (inline key document) or
+   `ADMRL_SERVICE_ACCOUNT_KEY_FILE` (path to a key file); setting both is
+   `invalid_argument`;
+4. the mounted workload credential: the key file named by `ADMRL_CREDENTIALS_FILE`,
+   else `/admrl/secrets/edgewire/credentials.json` when it exists (deliver the
+   key as a configuration secret file at that path; the agent bind-mounts
+   `/admrl/secrets` read-only into every workload);
+5. the admrl CLI login (section 2.1.3), read-only.
+
+In sources 1 and 2 a value that parses as a JSON object is a key document;
+anything else is a bearer credential. Service accounts deliberately precede the
+CLI login, so a machine holding both never silently acts as the human. A source
+that is present but malformed (unreadable file, invalid JSON, wrong `type`,
+missing `client_id`/`client_secret`) fails `invalid_argument`; it MUST NOT fall
+through to the next source. When no source yields a credential, `Open` fails
+`not_authenticated` with a reason listing each source tried and why it was
+skipped (for example `CLI login is for https://other`, `CLI login expired: run
+admrl login`); the reason never contains a secret.
+
+The organisation is the `org` input, else `ADMRL_ORG`, else the key document's
+`organisation_id`, else the CLI login's saved `org`. The API URL is the `api_url`
+input, else `ADMRL_API`, else the key document's `api`, else the CLI login's
+`api`, else `https://api.admrl.co`. The CLI login is used only when its `api`
+equals the API resolved from the earlier sources; when none of them names an API
+the CLI login's `api` is adopted. Every source is subject to the same URL rules
+(https, or http to a loopback host; no userinfo, query or fragment). Device and
+organisation UUIDs are validated before any network use (`invalid_argument`).
+
+Personal API tokens (`X-API-Token-ID`/`X-API-Secret-Key`) are not an SDK
+credential: humans use the CLI login, machines use service accounts.
+
+### 2.1.2 Service-account key format (normative)
+
+```
+{ "type": "admrl_service_account_key",
+  "api": "https://api.admrl.co",
+  "organisation_id": uuid,
+  "service_account_id": "sa_...",
+  "key_id": string,
+  "client_id": "saci_...",
+  "client_secret": "sacs_..." }
+```
+
+`type`, `client_id` and `client_secret` are required; `api` and
+`organisation_id` feed resolution (a service account has a single home
+organisation); unknown fields are ignored. The SDK obtains a JWT with
+`POST {api}/v1/oauth/token`, JSON body
+`{"grant_type":"client_credentials","client_id":...,"client_secret":...}`; the
+response is plain OAuth JSON (not the API envelope):
+`{"access_token", "token_type":"Bearer", "expires_in", "expires_at"}`. The JWT is
+cached per API URL and `client_id`, refreshed when fewer than 5 minutes remain,
+and refreshed once when the token exchange rejects it with `401`. An OAuth
+`invalid_client` (or `401`) surfaces as `not_authenticated` with the reason
+`service account key was rejected`.
+
+### 2.1.3 CLI login store (read-only contract)
+
+The admrl CLI writes its login to `$ADMRL_CONFIG_DIR/credentials.json`, else
+`<user config dir>/admrl/credentials.json` (atomic temp file and rename, mode
+0600):
+
+```
+{ "api": url, "token": "admrl_cli_...", "user_id": string,
+  "expires_at": RFC3339, "org": uuid?,
+  "edgewire": [ { "api": url, "org": uuid, "token": "admrl_ew_...",
+                  "id": string, "expires_at": RFC3339 } ] }
+```
+
+An SDK MAY read this file. It MUST NOT write or lock it and MUST NOT start an
+interactive login. The login is valid only while now + 1 minute is before
+`expires_at`. If an `edgewire` entry matches the resolved API (trailing `/`
+ignored) and organisation and has at least 5 minutes of life, the SDK uses that
+token directly without an exchange; otherwise it exchanges the `admrl_cli_`
+token.
 
 ### Optional transport overrides
 
@@ -62,12 +147,20 @@ time source for tests). They MUST NOT require them.
 `Open` MUST behave as follows; the deadline of the caller covers all steps up to
 and including step 9 and does not limit the later life of the connection.
 
-1. Validate inputs. Unknown reliability, `deadline_transport` or `liveness`, or an out-of-range
+1. Validate inputs and resolve credential, organisation and API URL (section
+   2.1.1). Unknown reliability, `deadline_transport` or `liveness`, or an out-of-range
    parameter, fails with `invalid_argument` before any network use.
-2. Resolve the principal token: if `credential` starts with `admrl_ew_` use it;
-   otherwise obtain an EdgeWire token via `POST /v1/edgewire/token`
-   (`control-plane.md` section 3), scoped to the device; reuse a cached token
-   while at least 5 minutes of life remain.
+2. Resolve the principal token: an `admrl_ew_` credential (supplied, or cached
+   by the CLI) is used as is; otherwise obtain an EdgeWire token via
+   `POST /v1/edgewire/token` (`control-plane.md` section 3), scoped to the device
+   with `ttl_seconds: 900`, authenticated by the bearer credential or the
+   service-account JWT (section 2.1.2); reuse a cached token while at least 5
+   minutes of life remain. Concurrent Opens MUST NOT mint duplicate JWTs or
+   tokens. The client remembers the ids of tokens it exchanged; on client
+   shutdown, after its sessions end, it SHOULD revoke the unexpired ones with
+   `DELETE /v1/edgewire/token/{id}` using the same parent credential, bounded by
+   a 2 s total timeout, errors ignored. Tokens it did not mint (supplied or
+   CLI-cached `admrl_ew_` tokens) are never revoked.
 3. Compute the pool key (section 6). Join or create the pooled session. Only
    one session establishment per key may be in flight.
 4. For a new session: generate an ephemeral hybrid keypair and a signalling
@@ -152,6 +245,7 @@ logs. Detail MUST NOT contain credentials.
 | `device_not_found` | no | 404 `not_found`, `no_device_identity` |
 | `device_unreachable` | yes | 504 `device_unreachable` |
 | `device_unsupported` | no | 409 `device_unsupported` (device agent too old); `UNSUPPORTED` |
+| `client_upgrade_required` | no | 409 `client_upgrade_required` (the device's key needs a grant version the client does not verify) |
 | `service_not_configured` | no | 404/409 `target_not_configured`; `TARGET_DENIED` at open |
 | `service_denied` | no | `TARGET_DENIED` after the session is up (for example shrink) |
 | `reliability_unsupported` | no | local check; code 13 |
@@ -178,13 +272,17 @@ Retryable means "the same Open may succeed later without changing inputs".
 
 Sessions are shared between connections only when ALL of these are equal:
 
-`(control-plane URL, principal id, organisation, device, application, liveness)`
+`(control-plane URL, principal id, organisation, device, application, liveness, path class)`
 
 where `principal id` is the subject returned by the token exchange (not the raw
 credential, and never "the process"). Two different principals, two different
 organisations or two different credentials that resolve to different subjects
 MUST NOT share a session. A connection opened with a narrowed `admrl_ew_` token
-uses the token's subject and additionally the token id in the key.
+uses the token's subject and additionally the token id in the key. The path class is
+`cloud` for sessions opened through the control plane and `lan:<credential id>` for
+LAN sessions (`lan.md` section 6.1); a LAN session's principal id is the
+credential's `principal` and its liveness is not part of the key. Cloud and LAN
+sessions are never shared.
 
 ### 6.2 Reuse
 
@@ -253,8 +351,10 @@ Client shutdown closes every session at once.
 - **Server-side end**: on `close` of the last connection plus idle expiry, on client
   shutdown and on session failure, the SDK SHOULD call `DELETE /session/{sid}`
   with a short timeout; failure to do so is harmless (the grant expires).
-- **Trust roots**: production issuer public keys MUST be embedded in the SDK build
-  with support for overlapping rotation; an environment override
+- **Trust roots**: production root public keys (`trust.md`) MUST be embedded in the
+  SDK build with support for two roots per scope; issuer keys are learned from
+  certificates verified against them (`trust.md` section 3), plus legacy issuer
+  entries until their retirement; an environment override
   `ADMRL_EDGEWIRE_TRUST` (path to a trust JSON file) MAY be supported for private
   installations. An SDK with an empty trust set MUST refuse to open sessions
   (`auth_failed`). Trust MUST NOT be fetched from the control plane at run time as
@@ -274,7 +374,7 @@ transport chosen per Deadline flow), `events` (`path-changed`, `degraded`, `reco
   sessions.
 - The grant is verified (signatures, scope, device, organisation, client key)
   before any network use of its contents (signalling connection, ICE).
-- Credentials and tokens MUST NOT be logged or placed in error text.
+- Credentials, JWTs, key secrets and tokens MUST NOT be logged or placed in error text.
 - The EdgeWire token is sent only to the configured control-plane URL.
 - An SDK MUST NOT expose NATS, packet relay, rescue applications or
   scope selection.
@@ -295,8 +395,8 @@ type Options struct {
     DeadlineTransport DeadlineTransport // Auto (default), Stream, Datagram
     Liveness    Liveness  // Fast (default), Economy, or explicit durations
     Priority    Priority
-    Credential  string // default $ADMRL_TOKEN
-    APIURL      string // default https://api.admrl.co
+    Credential  string // bearer or key document; default: section 2.1.1 chain
+    APIURL      string // default: section 2.1.1, finally https://api.admrl.co
     PathPolicy  PathPolicy
     PoolIdle    time.Duration
     Logger      *slog.Logger
@@ -308,4 +408,4 @@ func Forward(ctx context.Context, listen string, o Options) error
 func IsRetryable(err error) bool
 ```
 
-Ten-line application: see `DESIGN.md` section 3.
+Ten-line application: see `examples/http`.

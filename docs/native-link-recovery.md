@@ -69,9 +69,6 @@ candidate sockets, not a separately constructed interface inventory. Private
 candidate admission's restart-time fallback is the corrected localAddrs. The
 other NewInterface calls are test fixtures and explicitly populate addresses.
 
-Validation artifacts are under
-`<scratch>/ew-native-gates/` (individual logs and exact exit files).
-
 Final local gates: two sequential `go test -race -count=1 ./...` runs exited 0;
 `go vet ./... ./examples/...` exited 0; combined FECOverLossyPath and
 FECStartupProtection race gate `-count=50` exited 0; both bounce variants

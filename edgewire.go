@@ -3,21 +3,22 @@ package edgewire
 
 import (
 	"context"
-	"encoding/json"
+	"errors"
 	"log/slog"
 	"net"
 	"net/http"
-	"net/url"
+	"net/netip"
 	"os"
 	"regexp"
-	"strings"
 	"sync"
 	"time"
 
 	engine "github.com/AdmrlOS/edgewire/internal/client"
 	"github.com/AdmrlOS/edgewire/internal/grant"
+	"github.com/AdmrlOS/edgewire/internal/lancred"
 	"github.com/AdmrlOS/edgewire/internal/path"
 	"github.com/AdmrlOS/edgewire/internal/session"
+	"github.com/AdmrlOS/edgewire/internal/trustchain"
 	"github.com/pion/transport/v5"
 )
 
@@ -130,10 +131,19 @@ type Options struct {
 	PoolIdle time.Duration
 	Logger   *slog.Logger
 	Client   *Client
+	// LAN selects LAN sessions (spec/lan.md section 6.1): LANAuto (zero) uses
+	// a stored LAN credential only when the cloud is unreachable, LANNever
+	// never, LANOnly always and without control-plane calls.
+	LAN LANMode
+	// LANAddr is an explicit device address "host[:port]" tried when
+	// discovery gets no answer (spec/lan.md section 5.3).
+	LANAddr string
+
+	cred *credential // resolved by defaults; never set by callers
 }
 
 // ClientOptions injects HTTP transport and loopback ICE for local installations/tests.
-// TrustJSON contains public roots only; nil uses ADMRL_EDGEWIRE_TRUST if set (even empty: fails closed), else the embedded standard roots.
+// TrustJSON is a public trust file (spec/trust.md section 5.3: roots and legacy issuer entries); nil uses ADMRL_EDGEWIRE_TRUST if set (even empty: fails closed), else the embedded set.
 type ClientOptions struct {
 	HTTPClient      *http.Client
 	TrustJSON       []byte
@@ -143,17 +153,32 @@ type ClientOptions struct {
 	STUNURLs []string
 	// NetChange replaces interface polling with caller network-change notifications.
 	NetChange <-chan struct{}
+	// LANDir is the LAN credential store (spec/lan.md section 6.3); empty
+	// uses ADMRL_LAN_DIR, else $ADMRL_CONFIG_DIR/lan, else <user config dir>/admrl/lan.
+	LANDir string
 }
 type Client struct {
 	net    transport.Net // test-only ICE network injection; nil uses the host stack
 	mu     sync.Mutex
 	tokens map[string]tokenInfo
-	pool   map[string]*pooled
-	opts   ClientOptions
-	api    apiClient
-	ctx    context.Context
-	cancel context.CancelFunc
-	closed bool
+	jwts   map[string]jwtInfo
+	minted map[string]minted
+	// revoking is set once Close starts revocation; no further tokens are minted.
+	revoking bool
+	pool     map[string]*pooled
+	opts     ClientOptions
+	api      apiClient
+	ctx      context.Context
+	cancel   context.CancelFunc
+	closed   bool
+
+	// LAN (lan.go): store writes, cloud-down markers per API, SA refresh
+	// times, background refreshes, and a discovery hook for tests.
+	lanMu      sync.Mutex
+	downAt     map[string]time.Time
+	refreshed  map[string]time.Time
+	bg         sync.WaitGroup
+	resolveLAN func(context.Context, *lancred.DeviceCert) ([]netip.Addr, error)
 }
 
 func NewClient(o ClientOptions) *Client {
@@ -165,7 +190,7 @@ func NewClient(o ClientOptions) *Client {
 	copy := *h
 	copy.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	ctx, cancel := context.WithCancel(context.Background())
-	return &Client{tokens: map[string]tokenInfo{}, pool: map[string]*pooled{}, opts: o, api: apiClient{http: &copy}, ctx: ctx, cancel: cancel}
+	return &Client{tokens: map[string]tokenInfo{}, jwts: map[string]jwtInfo{}, minted: map[string]minted{}, pool: map[string]*pooled{}, downAt: map[string]time.Time{}, refreshed: map[string]time.Time{}, opts: o, api: apiClient{http: &copy}, ctx: ctx, cancel: cancel}
 }
 
 var shared = NewClient(ClientOptions{})
@@ -181,7 +206,7 @@ var uuidRE = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[
 var serviceRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
 
 func defaults(o Options) (Options, error) {
-	if !uuidRE.MatchString(o.DeviceID) || !uuidRE.MatchString(o.OrgID) || !serviceRE.MatchString(o.Service) {
+	if !uuidRE.MatchString(o.DeviceID) || !serviceRE.MatchString(o.Service) {
 		return o, ErrInvalidArgument
 	}
 	if o.BulkPolicy > BulkFirst || !(o.BulkShare >= 0 && o.BulkShare <= 1) {
@@ -221,27 +246,19 @@ func defaults(o Options) (Options, error) {
 	if o.CongestionControl != "" && o.CongestionControl != "bbr" && o.CongestionControl != "cubic" {
 		return o, ErrInvalidArgument
 	}
+	if o.LAN == "" {
+		o.LAN = LANAuto
+	}
+	if (o.LAN != LANAuto && o.LAN != LANNever && o.LAN != LANOnly) || (o.LAN == LANOnly && o.PathPolicy == RelayOnly) || len(o.LANAddr) > 255 {
+		return o, ErrInvalidArgument
+	}
+	if o.LAN == LANOnly {
+		return resolveLANScope(o)
+	}
 	if (o.FixedFEC.K != 0 || o.FixedFEC.M != 0) && (o.FixedFEC.K < 2 || o.FixedFEC.K > 64 || o.FixedFEC.M < 1 || o.FixedFEC.M > 64) {
 		return o, ErrInvalidArgument
 	}
-	if o.APIURL == "" {
-		o.APIURL = os.Getenv("ADMRL_API")
-	}
-	if o.APIURL == "" {
-		o.APIURL = "https://api.admrl.co"
-	}
-	o.APIURL = strings.TrimRight(o.APIURL, "/")
-	u, err := url.Parse(o.APIURL)
-	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Scheme != "https" && (u.Scheme != "http" || !loopback(u.Hostname()))) {
-		return o, ErrInvalidArgument
-	}
-	if o.Credential == "" {
-		o.Credential = os.Getenv("ADMRL_TOKEN")
-	}
-	if o.Credential == "" {
-		return o, ErrNotAuthenticated
-	}
-	return o, nil
+	return resolveAuth(o)
 }
 func loopback(host string) bool {
 	ip := net.ParseIP(host)
@@ -264,9 +281,26 @@ func (c *Client) Close() error {
 		<-p.ready
 		p.stop()
 	}
+	c.bg.Wait()
+	c.revokeMinted()
 	return nil
 }
+
+// trust returns the issuer trust set of a fresh chain (see trustChain).
 func (c *Client) trust() (*grant.TrustStore, error) {
+	ch, err := c.trustChain()
+	if err != nil {
+		return nil, err
+	}
+	return ch.Store(), nil
+}
+
+// trustChain builds the customer trust chain (spec/trust.md section 5.3)
+// from, in order: ClientOptions.TrustJSON; the ADMRL_EDGEWIRE_TRUST file if
+// the variable is present (an empty value, unreadable or rejected file fails
+// closed); the embedded set. Only standard-scope roots and legacy issuer
+// entries are used; the embedded set must contain nothing else.
+func (c *Client) trustChain() (*trustchain.Chain, error) {
 	raw := c.opts.TrustJSON
 	embedded := false
 	if raw == nil {
@@ -282,27 +316,57 @@ func (c *Client) trust() (*grant.TrustStore, error) {
 			raw, embedded = embeddedTrust, true
 		}
 	}
-	t, err := grant.ParseTrustJSON(raw)
+	cfg, err := grant.ParseTrustConfig(raw)
 	if err != nil {
 		return nil, ErrAuthFailed
 	}
-	if embedded && !onlyStandardRoots(raw) {
+	if embedded && !embeddedConfigOK(cfg) {
 		return nil, ErrAuthFailed // the customer SDK never embeds rescue roots
 	}
-	return t, nil
+	ch, err := trustchain.New(cfg, trustchain.Options{Scopes: []string{grant.ScopeStandard}})
+	if err != nil {
+		return nil, ErrAuthFailed
+	}
+	return ch, nil
 }
 
-// onlyStandardRoots reports whether every entry of an already parsed trust
-// file is a customer (standard) scope root.
-func onlyStandardRoots(raw []byte) bool {
-	var es []grant.TrustEntry
-	if json.Unmarshal(raw, &es) != nil || len(es) == 0 {
-		return false
-	}
-	for _, e := range es {
+// embeddedConfigOK reports whether an embedded trust configuration holds
+// standard-scope entries only and, once it embeds roots, bounds every legacy
+// issuer entry with not_after (spec/trust.md section 5.2: the release that
+// embeds roots also sets the legacy retirement date).
+func embeddedConfigOK(cfg grant.TrustConfig) bool {
+	for _, e := range cfg.Roots {
 		if e.Scope != grant.ScopeStandard {
 			return false
 		}
 	}
+	for _, e := range cfg.Legacy {
+		if e.Scope != grant.ScopeStandard || (len(cfg.Roots) > 0 && e.NotAfter == 0) {
+			return false
+		}
+	}
 	return true
+}
+
+// installIssuerCert verifies the in-band issuer certificate of a session
+// response (spec/trust.md section 7) before its grant is verified. Absent
+// means the grant's key must be a legacy entry, exactly as before the chain.
+func installIssuerCert(ch *trustchain.Chain, cert *trustchain.SignedObject, signed grant.SignedGrant) error {
+	if cert == nil {
+		return nil
+	}
+	// A certificate for another key is not this grant's: refuse it unseen.
+	if c, err := trustchain.DecodeCert(cert.Body); err != nil || c.KID != signed.KID {
+		return ErrAuthFailed
+	}
+	if _, err := ch.InstallCert(*cert, time.Now()); err != nil {
+		// A certificate signed by no root of this context (none embedded yet,
+		// a newer root, or a rescue root) gives no trust; the grant then
+		// verifies only through a legacy entry. Every other failure is fatal.
+		if errors.Is(err, trustchain.ErrUnknownSigner) || errors.Is(err, trustchain.ErrScopeExcluded) {
+			return nil
+		}
+		return ErrAuthFailed
+	}
+	return nil
 }

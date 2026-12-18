@@ -2,15 +2,15 @@
 
 Normative behaviour is `spec/paths.md`; this file records how the reference layout
 implements it, how the numbers were measured and what limits of pion/ice and
-quic-go shape the design. The baseline experiment this re-measures is library
-branch `exp/fast-failover` (`a8f9e06`, same title); its numbers are the
-reference in `spec/paths.md` section 11.1 and are compared below.
+quic-go shape the design. The baseline is an earlier experiment without the
+failover mechanisms; its numbers are the reference in `spec/paths.md` section
+11.1 and are compared below.
 
 ## AdmrlOS v0.64 / BBR regression check
 
-On integration source `f4e92eb`, `EW_MEASURE=1 EW_RUNS=5 EW_SCEN=a,b,s
-EW_VAR=fast EW_LAT=0,real EW_PAR=2 go test ./e2e -run TestFailoverMeasure
--count=1 -timeout=4m -v` passed (30 rows). Stream interruption ranges in ms:
+After moving to the AdmrlOS quic-go v0.64 fork with BBR, the focused failover
+matrix (scenarios a, b and s, Fast profile, zero and real latency, five runs
+each) passed with 30 rows. Stream interruption ranges in ms:
 
 | Scenario | 0 ms RTT | 40 ms RTT + 150 ms signalling |
 |---|---:|---:|
@@ -51,25 +51,19 @@ Findings).
 
 ## Method
 
-- Harness: `internal/testkit/netchange.go` (pion vnet LAN: device 10.0.0.9, client
-  10.0.0.2 -> 10.0.0.3, TURN 10.0.0.100; `Move`, `MoveDev`, `Blackhole`,
-  `CutDirect`, `SetLoss`) and `e2e/failover_measure_test.go`, skipped unless
-  `EW_MEASURE=1`. Real clock, real pion ICE, real quic-go, real EdgeWire sessions
+- Harness: `internal/testkit/netchange.go` (a pion vnet LAN with a device, a client
+  that can move to a second address, and a TURN server; `Move`, `MoveDev`,
+  `Blackhole`, `CutDirect`, `SetLoss`) driven by a measurement test that is not
+  part of this repository. Real clock, real pion ICE, real quic-go, real EdgeWire sessions
   (`client.Dial` / `server.Accept`) with a customer grant (no NATS path).
 - Traffic: an 8-byte echo every 20 ms on a stream and a datagram flow. Interruption =
   the longest gap between echoes that ends after the event, as in the experiment.
   Quiet-app scenarios send exactly one write after the event.
 - Latency modes: `0` (zero-latency LAN, zero-delay in-memory signalling) and `real`
   (20 ms one way on the LAN = 40 ms RTT; 75 ms one way on signalling = 150 ms RTT).
-- 5 runs per scenario and latency, two runs in parallel on one machine (macOS,
-  Apple silicon); medians and min-max reported. Reproduce:
-
-```
-EW_MEASURE=1 EW_RUNS=5 EW_PAR=2 EW_VAR=fast EW_LAT=0,real \
-  EW_SCEN=a,b,c,f,s,e,d,d6,x,l,g,h,qa,qg,idle \
-  EW_OUT=/tmp/out.jsonl go test ./e2e -run TestFailoverMeasure -v -timeout 3h
-# EW_VAR: fast (default), economy, fast-nowatch (T1 off: silence is the only detector)
-```
+- 5 runs per scenario and latency, two runs in parallel on one machine (Apple
+  silicon); medians and min-max reported. Variants: `fast` (default), `economy`
+  and `fast-nowatch` (T1 off: silence is the only detector).
 
 Scenario keys: a client IP change; b device IP change; c/f the same with a TURN
 candidate; s silent death (device address vanishes and neither side's watch is
@@ -228,6 +222,11 @@ These were established in the experiment and have not changed with the version p
   short outage gives up almost at once.
 - pion reports the selected pair through a callback; `Wait` reads the pair itself if the
   callback has not run, as a precaution (finding 4).
+- From pion/ice v4.4.10 the related address of server-reflexive and relayed candidates
+  is 0.0.0.0 or :: port 9 (RFC 8839 section 5.1), locally as well as signalled, and a
+  relayed candidate's revealed related address is the TURN-mapped address, not the
+  local socket. The base socket and address used by the direct path and T1 come from
+  the server answers on the sockets EdgeWire opened (`internal/path/socket.go`).
 - pion accepts a relay pair about 2 s after the first successful check
   (relay acceptance wait), so for relayed recoveries the first valid pair precedes
   nomination by about that long.

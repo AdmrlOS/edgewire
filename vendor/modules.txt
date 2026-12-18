@@ -1,4 +1,4 @@
-# github.com/AdmrlOS/quic-go v0.64.0-admrl.6
+# github.com/AdmrlOS/quic-go v0.65.0-admrl.1
 ## explicit; go 1.26.0
 github.com/AdmrlOS/quic-go
 github.com/AdmrlOS/quic-go/internal/ackhandler
@@ -97,7 +97,7 @@ github.com/pion/dtls/v3/pkg/protocol/alert
 github.com/pion/dtls/v3/pkg/protocol/extension
 github.com/pion/dtls/v3/pkg/protocol/handshake
 github.com/pion/dtls/v3/pkg/protocol/recordlayer
-# github.com/pion/ice/v4 v4.4.7
+# github.com/pion/ice/v4 v4.4.10
 ## explicit; go 1.24.0
 github.com/pion/ice/v4
 github.com/pion/ice/v4/internal/atomic

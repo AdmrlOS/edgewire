@@ -14,12 +14,16 @@ import (
 	"github.com/AdmrlOS/edgewire/internal/testkit"
 )
 
-// Approved standard-only production issuer root (trust-provenance/PROVENANCE.md,
-// authenticated prod GET /v1/edgewire/trust == owner-committed CLI c02a611).
+// Approved production standard trust (spec/trust.md 8.2): two standard roots
+// and the legacy standard issuer entry, retired at legacyRetire. The legacy
+// key is the one the CLI ships and prod GET /v1/edgewire/trust returns.
 const (
 	liveStandardKID    = "caf357dec4f8ad36"
-	liveStandardSHA256 = "1fbb63509e488a45654e05ddb026938c610459e52f990543a63b49e8c143c0b1"
+	liveStandardSHA256 = "6992fea6a87e4077ab76ea37ef03fa0911bf99dee31f1ab799ac9cf67ab9c56a"
+	legacyRetire       = 1825027200 // 2027-11-01T00:00:00Z
 )
+
+var liveRootKIDs = []string{"b93a33be883fc07c", "f0e4a8dfc487ede5"}
 
 func withEmbedded(t *testing.T, b []byte) {
 	t.Helper()
@@ -41,33 +45,43 @@ func TestEmbeddedTrustIsApprovedStandardPublicRoot(t *testing.T) {
 	if hex.EncodeToString(sum[:]) != liveStandardSHA256 {
 		t.Fatalf("embedded trust sha256 %x differs from approved artifact", sum)
 	}
+	cfg, err := grant.ParseTrustConfig(embeddedTrust)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !embeddedConfigOK(cfg) || len(cfg.Roots) != 2 || len(cfg.Legacy) != 1 {
+		t.Fatalf("want 2 standard roots and 1 bounded legacy entry, got %d/%d", len(cfg.Roots), len(cfg.Legacy))
+	}
+	for n, r := range cfg.Roots {
+		if r.KID != liveRootKIDs[n] || r.Scope != grant.ScopeStandard || r.Role != grant.RoleRoot {
+			t.Fatalf("root %d: kid=%s scope=%s role=%s", n, r.KID, r.Scope, r.Role)
+		}
+	}
+	l := cfg.Legacy[0]
+	if l.KID != liveStandardKID || l.Scope != grant.ScopeStandard || l.NotAfter != legacyRetire {
+		t.Fatalf("legacy kid=%s scope=%s not_after=%d", l.KID, l.Scope, l.NotAfter)
+	}
 	var raw []map[string]any
 	if err := json.Unmarshal(embeddedTrust, &raw); err != nil {
 		t.Fatal(err)
 	}
-	if len(raw) != 1 {
-		t.Fatalf("want exactly one standard root, got %d", len(raw))
-	}
-	for k := range raw[0] { // public fields only
-		switch k {
-		case "kid", "scope", "ed25519", "mldsa65":
-		default:
-			t.Fatalf("unexpected field %q in embedded trust", k)
+	for _, e := range raw { // public fields only
+		for k := range e {
+			switch k {
+			case "kid", "scope", "ed25519", "mldsa65", "role", "not_after":
+			default:
+				t.Fatalf("unexpected field %q in embedded trust", k)
+			}
 		}
 	}
-	var es []grant.TrustEntry
-	if err := json.Unmarshal(embeddedTrust, &es); err != nil {
-		t.Fatal(err)
-	}
-	if es[0].KID != liveStandardKID || es[0].Scope != grant.ScopeStandard {
-		t.Fatalf("got kid=%s scope=%s", es[0].KID, es[0].Scope)
-	}
-	pub, err := identity.ParseB64(es[0].Ed25519, es[0].MLDSA65)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(pub.Ed25519) != 32 || len(pub.MLDSA65) != 1952 || grant.KID(pub) != liveStandardKID {
-		t.Fatalf("key sizes %d/%d or kid %s wrong", len(pub.Ed25519), len(pub.MLDSA65), grant.KID(pub))
+	for _, e := range append(cfg.Roots, l) {
+		pub, err := identity.ParseB64(e.Ed25519, e.MLDSA65)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(pub.Ed25519) != 32 || len(pub.MLDSA65) != 1952 || grant.KID(pub) != e.KID {
+			t.Fatalf("key sizes %d/%d or kid %s wrong", len(pub.Ed25519), len(pub.MLDSA65), grant.KID(pub))
+		}
 	}
 }
 

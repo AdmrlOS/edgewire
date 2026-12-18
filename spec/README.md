@@ -1,4 +1,4 @@
-# EdgeWire specification (ALPN `edgewire`, signed grant schema 3)
+# EdgeWire specification (ALPN `edgewire`, signed grant schemas 3 and 5)
 
 Status: unreleased specification candidate. Design rationale is informative.
 
@@ -14,6 +14,8 @@ implementation, an Admiral backend and an Admiral device agent.
 |---|---|---|
 | `wire.md` | QUIC/TLS profile, control stream, message catalogue, stream and datagram formats, timers, error codes, usage record (application-payload metering), TURN credentials | client, device |
 | `grant.md` | Grant format, signing, verification, renewal, target upgrade and shrink | client, device, issuer |
+| `trust.md` | Root keys, issuer certificates, revocation lists, trust entries and migration from directly trusted issuer keys | client, device, issuer |
+| `lan.md` | Offline LAN sessions (ALPN `edgewire-lan`): device certificate, LAN credential, LAN Auth, keyed mDNS discovery, client decision rule and credential store | client, device, issuer |
 | `reliability.md` | Reliable / deadline (stream and datagram transports) / lossy delivery classes, service-protocol compatibility, on-wire encoding, FEC control | client, device |
 | `transport.md` | Sender-local congestion control, strict queue expiry, bandwidth admission and behavioural conformance tests | client, device |
 | `paths.md` | ICE/TURN policy, signalling frames, generations, liveness profiles, failover behaviour, timers and measured targets | client, device |
@@ -63,7 +65,8 @@ and the public API MUST NOT expose them:
   and their framing. Rescue is a distinct private protocol.
 - The NATS packet relay (`pkt` signalling frames, the rescue grant `paths.nats`), used only for
   rescue and internal organisations.
-- Trust anchoring of the `rescue` issuer scope.
+- The `rescue` scope roots and certificates (their format is that of `trust.md`;
+  their keys and bounds are internal).
 
 Where this specification must mention them (for example a grant field that
 exists for them) the text says "internal". Verifiers MUST still reject internal
@@ -73,8 +76,10 @@ values in a customer context as stated in `grant.md`.
 
 Three independent version axes:
 
-1. **Grant version `v`** (signed integer in the grant). 3 is the only customer
-   grant schema. A verifier MUST reject a grant whose `v` is not 3.
+1. **Grant version `v`** (signed integer in the grant). 3 and 5 are the customer
+   grant schemas (5 carries keys with their algorithm, `grant.md` section 1.3).
+   A verifier MUST reject a grant whose `v` is neither. A client advertises the
+   versions it verifies in the session request (`control-plane.md` 4.1).
 2. **Transport** = the QUIC ALPN `edgewire`. It is the only customer ALPN; a
    client and a device offer exactly it, and any other ALPN fails the handshake.
 3. **Document revision** (this document set): backwards-compatible clarifications and
@@ -105,6 +110,7 @@ MUST NOT be used toward a peer that did not advertise them.
 ## 7. Cryptography summary
 
 Hybrid identity: Ed25519 and ML-DSA-65 (FIPS 204, deterministic, empty context);
-both signatures MUST verify. TLS 1.3 inside QUIC with hybrid post-quantum key
+both signatures MUST verify. A client or device identity MAY hold ML-DSA-87
+instead of ML-DSA-65 (`grant.md` section 1.3). TLS 1.3 inside QUIC with hybrid post-quantum key
 exchange only (`SecP384r1MLKEM1024`, `X25519MLKEM768`; a classical-only
 negotiation MUST fail). Hash: SHA-256. Details in `wire.md` section 1.

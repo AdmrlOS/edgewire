@@ -17,6 +17,8 @@ type Error struct {
 	Code             int
 	RelayNotEntitled bool
 	Err              error
+
+	unreach uint8 // spec/lan.md 6.1 rule 3 class (lan.go); never compared
 }
 
 func (e *Error) Error() string {
@@ -60,6 +62,9 @@ var (
 	ErrUnavailable            = &Error{Kind: "unavailable"}
 	ErrInternal               = &Error{Kind: "internal"}
 )
+
+// ErrClientUpgradeRequired: the device's keys need a grant version this SDK does not verify.
+var ErrClientUpgradeRequired = &Error{Kind: "client_upgrade_required"}
 
 func IsRetryable(err error) bool {
 	var e *Error

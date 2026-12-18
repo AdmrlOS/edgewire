@@ -79,6 +79,7 @@ type NetChange struct {
 	lossModel  *LossModel
 	mtu        int // IP packet ceiling, zero disables virtual MTU filtering
 	turnServer *turn.Server
+	hook       func(src, dst *net.UDPAddr, b []byte) bool // SetHook
 
 	// QUIC-looking packets (first byte has the QUIC fixed bit, STUN does not)
 	// delivered after Mark, per direction: when the path can carry QUIC again.
@@ -136,11 +137,13 @@ func newNetChangeImpaired(t *testing.T, oneWay, jitter time.Duration) *NetChange
 	e.turnNet = mk(turnIP)
 	r.AddChunkFilter(func(c vnet.Chunk) bool {
 		var src, dst string
-		if u, ok := c.SourceAddr().(*net.UDPAddr); ok {
-			src = u.IP.String()
+		su, _ := c.SourceAddr().(*net.UDPAddr)
+		du, _ := c.DestinationAddr().(*net.UDPAddr)
+		if su != nil {
+			src = su.IP.String()
 		}
-		if u, ok := c.DestinationAddr().(*net.UDPAddr); ok {
-			dst = u.IP.String()
+		if du != nil {
+			dst = du.IP.String()
 		}
 		e.mu.Lock()
 		defer e.mu.Unlock()
@@ -148,6 +151,9 @@ func newNetChangeImpaired(t *testing.T, oneWay, jitter time.Duration) *NetChange
 			return false
 		}
 		if !e.allow(src, dst) {
+			return false
+		}
+		if e.hook != nil && su != nil && du != nil && !e.hook(su, du, c.UserData()) {
 			return false
 		}
 		e.record(c.UserData(), src, dst)
@@ -310,6 +316,18 @@ func (e *NetChange) SetLoss(pct float64) {
 	e.lossPct = pct
 	e.mu.Unlock()
 }
+
+// SetHook installs f on every UDP chunk the LAN would otherwise deliver
+// (after the outage and loss models); f returns false to drop the chunk. It
+// runs under the LAN's lock and must not block. nil removes it.
+func (e *NetChange) SetHook(f func(src, dst *net.UDPAddr, b []byte) bool) {
+	e.mu.Lock()
+	e.hook = f
+	e.mu.Unlock()
+}
+
+// TURNIP is the LAN address of the server AddTURN starts.
+const TURNIP = turnIP
 
 // RestoreDirect undoes CutDirect.
 func (e *NetChange) RestoreDirect() {

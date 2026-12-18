@@ -19,8 +19,8 @@ queued-datagram expiry. Cubic and BBR-plus-expiry event-sampled median congestio
 windows were 7728 and 55629 bytes. These are single trials, not SLA estimates.
 At 18% loss and 150 ms RTT, the current loss-based transport delivered only
 821/4000 Lossy messages at nominal 2000/s, taking 67.534 s; at 600 ms RTT,
-394/4000 took 261.930 s. Coding-isolation results and method are published in
-[the FEC evaluation](../docs/fec-evaluation.md).
+394/4000 took 261.930 s. Coding-isolation results show that forward error
+correction alone does not meet the budgets on these links.
 
 ## 2. Expiry
 

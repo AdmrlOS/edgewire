@@ -1,10 +1,9 @@
 # Paths, signalling and failover
 
 Normative except where marked Informative. Measured reference values come from
-the vnet failover harness of the reference implementation (`e2e/failover_measure_test.go`,
-`docs/fast-failover.md`); the measured baseline and the original experiment are
-library branch `exp/fast-failover`, commit `a8f9e06`. Method and limits are in
-section 11.1. Where a value was not measured, the text says so. Citations of
+the vnet failover harness of the reference implementation (see
+`docs/fast-failover.md`); the measured baseline is an earlier experiment without
+the failover mechanisms. Method and limits are in section 11.1. Where a value was not measured, the text says so. Citations of
 "RESULTS" below are to the experiment's raw tables.
 
 ## 1. Scope and path order
@@ -66,7 +65,74 @@ starting the QUIC handshake). Relay only: the client MUST NOT use host/srflx
 candidates of the device. In *auto* the client prefers Direct; after a restart
 the path layer uses whichever pair becomes valid first (section 6.2) and MUST
 promote back to Direct when a Direct pair is nominated (a change only costs a
-path-change event).
+path-change event). In *auto* the client MUST also keep probing for a better
+pair while one is not in use, and move to it without an ICE restart
+(section 3.1).
+
+### 3.1 Direct-path upgrade (auto policy)
+
+Pair classes, best first: **host** (both candidates host, typically a LAN),
+**direct** (any other Direct pair: server- or peer-reflexive), **relay**
+(RelayUDP / RelayTLS by the classification of section 2). Plain ICE stops
+checking other pairs once one is selected, so a session that started relayed
+(direct UDP blocked at setup, or the relay pair won the race) would otherwise
+stay relayed until the next restart.
+
+1. While the selected pair of the current generation is not of class host and
+   the policy is *auto*, the controlling agent (the client) MUST periodically
+   send a connectivity check carrying USE-CANDIDATE and a NOMINATION attribute
+   (draft-thatcher-ice-renomination; type 0xC001, value strictly increasing for
+   the agent's lifetime) on the pairs of a strictly better class, best class
+   first and within a class by ICE pair priority, one pair at a time, at most
+   8 pairs per sweep. It waits for each answer for twice the selected pair's
+   RTT, at least 200 ms and at most 1 s. Relay pairs are never probed. Pairs
+   whose checks failed during setup are included: a block may have lifted.
+2. When a probe is answered the controlling agent selects that pair at once
+   and reports one path change for it. The controlled agent (the device) MUST
+   select a pair that carries a NOMINATION value higher than any it has
+   accepted in the generation, once the pair is valid for it, even if the pair
+   has a lower ICE priority than the selected one ("last nomination wins").
+   Without a NOMINATION attribute, standard nomination rules apply unchanged.
+3. Within a generation the controlling agent MUST NOT move to a worse class.
+   If a late answer to an earlier probe moves it to one, it MUST renominate
+   the better pair once. After a sweep that changed the selected pair while
+   an earlier probe of the same sweep may still be answered, and after a sweep
+   that changed nothing although the peer sent checks on a probed pair (it may
+   have switched on the request alone), it MUST renominate the selected pair
+   once, so the controlled agent's last nomination is the pair both send on.
+4. Schedule: the first sweep 3 s after the generation's first pair is
+   selected, then every 3 s for 60 s, then the gap doubles up to 30 s while
+   nothing better answers. The schedule MUST restart, with an immediate
+   sweep, after an upgrade that did not reach class host, an interface change
+   (the trigger T1 watcher reports one, whether or not T1 fires) and a remote
+   candidate that adds a better pair after selection; a new generation
+   restarts it with the 3 s delay. On class host nothing is probed.
+5. A switch is not a restart: the generation, credentials, remote-restart
+   limits (section 4.1) and the liveness timers of section 7 are unchanged; the
+   silence detector follows the newly selected pair. Each class change is one
+   path-changed event (section 10) with reason `direct upgrade`; a
+   renomination that selects the pair already in use is not a change. The
+   sender SHOULD send the kick of section 9 once after an upgrade.
+6. Usage and wire counters attribute every byte to the class of the pair in
+   use when it crossed the path (`wire.md` section 11), so the route changes at
+   the switch.
+7. *Relay only* and *direct only* never probe: relay only cannot leave the
+   relay, and direct only keeps its setup-time pair class.
+
+Interoperability: the controlled side needs no new behaviour beyond rule 2,
+which pion/ice v4.4.7 implements unconditionally (its controlled selector
+accepts the NOMINATION attribute without configuration). A controlling agent
+without this section never probes; the session stays on its setup pair until a
+restart, as before. Probes to a peer that does not answer cost only the bytes
+below.
+
+Cost: one probe is one STUN Binding request (124 bytes of UDP payload with
+USE-CANDIDATE, NOMINATION, ICE-CONTROLLING, PRIORITY, MESSAGE-INTEGRITY and
+FINGERPRINT; measured in section 11.1) per better pair per sweep, plus its
+response when one arrives. With P better pairs and no direct path ever working,
+the schedule sends at most 20 sweeps in the first minute and at most 2 per
+minute after about 4 minutes, so at most 20 P and then 2 P requests per minute
+(P is at most 8). On class host the cost is zero.
 
 ## 4. Signalling frames
 
@@ -301,6 +367,8 @@ QUIC connection migration or PATH_CHALLENGE.
 
 Clients SHOULD surface: `path-changed{kind, local type, remote type, rtt}`,
 `degraded{reason}` (relay in use, recovery in progress), `recovered`, `lost`.
+A path change produced by the upgrade of section 3.1 carries the reason
+`direct upgrade` and the same generation as the pair it replaces.
 
 ## 11. Failover targets and measurements
 
@@ -340,6 +408,7 @@ Silence-only/blackhole targets retain their existing event/outage origins.
 | Both addresses change at once | < 5 s | 0.32 s | 0.38 s |
 | Lossy but alive path (10% loss) | no restart | no restart, worst gap 0.32 s | no restart |
 | Outage longer than `max_idle_ms` - 5 s | session closed `NO_PATH` | | |
+| Relayed session, direct path becomes usable (section 3.1) | within the next sweep: < 4 s while the schedule is at 3 s, < 31 s at the 30 s ceiling | see 11.1 | see 11.1 |
 
 Under the Economy profile the locally detected rows are unchanged (T1 does not use
 the liveness timers: 0.32 s / 0.40 s). Silence-only rows with Economy were
@@ -350,12 +419,12 @@ change takes 1.82 s / 2.26 s and a quiet application after it 1.32 s / 2.31 s.
 
 ### 11.1 Measured values
 
-Source: `e2e/failover_measure_test.go` (run with `EW_MEASURE=1`) on the reference layout,
+Source: the vnet failover measurement on the reference layout,
 `docs/fast-failover.md` (method, full tables, defects found, limits). The baseline
 column is the baseline implementation as measured in the experiment (RESULTS).
 Real clock, real QUIC and ICE stacks, in-memory signalling, medians of 5 runs;
 "realistic" = 20 ms one way on the LAN and 75 ms one way on signalling. The numbers are
-simulated-network results; live validation is listed in `DESIGN.md` section 16.
+simulated-network results; live validation has not been done.
 
 | Metric | Measured baseline | Fast profile + mechanisms | Fast, realistic latency |
 |---|---|---|---|
@@ -391,6 +460,24 @@ Not measured: a simulated NAT rebinding (represented only by silence), address
 additions (ignored by design and covered by a unit test), real NATS signalling
 latency, TURN over TLS recovery, the receiver acceptance of `g > cur + 1`, and the
 20-run CI statistics of 11.2 (5 runs here).
+
+Direct-path upgrade (section 3.1; `internal/path` `TestDirectUpgradeMeasure`,
+vnet LAN with a TURN server, direct client-device UDP dropped until the
+unblock, 50 pps of application data each way, production schedule, 20 runs per
+cell with the unblock spread uniformly over one probe interval). Time is from
+lifting the block to both agents having selected the host-host pair; no run
+restarted ICE:
+
+| Cell | median | p95 | max |
+|---|---|---|---|
+| unblock 5-8 s after selection (3 s sweeps), 0 ms | 0.73 s | 2.10 s | 3.16 s |
+| unblock 5-8 s after selection, 40 ms RTT | 0.94 s | 3.12 s | 3.26 s |
+| unblock 300-330 s after selection (30 s sweeps), 0 ms | 14.4 s | 28.1 s | 29.5 s |
+
+Probe traffic on a network where only the relay works (4 better pairs; STUN
+requests counted on the wire): 60 requests / 7440 bytes in the first minute,
+16 / 1984 in the second, then 8 / 992 bytes per minute (2 sweeps), with no path
+change and no restart. With a host-host pair selected nothing is sent.
 
 ### 11.2 Conformance test method
 

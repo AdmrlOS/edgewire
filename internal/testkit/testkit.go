@@ -8,6 +8,7 @@ import (
 
 	"github.com/AdmrlOS/edgewire/internal/grant"
 	"github.com/AdmrlOS/edgewire/internal/identity"
+	"github.com/AdmrlOS/edgewire/internal/sigalg"
 )
 
 const (
@@ -35,7 +36,13 @@ func must[T any](v T, err error) T {
 // NewEnv creates keys and a valid standard grant for targets; mod can alter
 // the grant before signing.
 func NewEnv(targets []string, mod func(*grant.Grant)) *Env {
-	e := &Env{ClientKey: must(identity.Generate()), DeviceKey: must(identity.Generate())}
+	return NewEnvAlg(sigalg.MLDSA65, sigalg.MLDSA65, targets, mod)
+}
+
+// NewEnvAlg is NewEnv with client and device keys of the given post-quantum
+// algorithms (the issuer stays ML-DSA-65).
+func NewEnvAlg(clientAlg, deviceAlg string, targets []string, mod func(*grant.Grant)) *Env {
+	e := &Env{ClientKey: must(identity.GenerateAlg(clientAlg)), DeviceKey: must(identity.GenerateAlg(deviceAlg))}
 	e.Issuer = grant.NewIssuer(must(identity.Generate()))
 	e.Trust = grant.NewTrustStore()
 	if err := e.Trust.Add(e.Issuer.KID, grant.ScopeStandard, e.Issuer.Key.Public()); err != nil {

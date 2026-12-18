@@ -7,9 +7,9 @@ is self-contained; no earlier protocol version is supported or described.
 
 | Item | Algorithm |
 |---|---|
-| Identity / issuer signature | Ed25519 and ML-DSA-65 (FIPS 204); both MUST verify |
+| Identity / issuer signature | Ed25519 and ML-DSA-65 (FIPS 204); both MUST verify. A client or device identity MAY hold ML-DSA-87 instead of ML-DSA-65 (`grant.md` section 1.3); issuer keys stay ML-DSA-65 |
 | ML-DSA signing | deterministic variant, empty context string; domain separation by message prefix |
-| Key sizes | Ed25519 pub 32 B, ML-DSA-65 pub 1952 B; signatures 64 B and 3309 B |
+| Key sizes | Ed25519 pub 32 B, ML-DSA-65 pub 1952 B, ML-DSA-87 pub 2592 B; signatures 64 B, 3309 B and 4627 B |
 | TLS | 1.3 inside QUIC, ephemeral self-signed Ed25519 certificate per connection |
 | TLS key exchange | client offers only `SecP384r1MLKEM1024` (4589) by default; device accepts it and `X25519MLKEM768` (4588); `SecP256r1MLKEM768` MAY be configured; a classical-only group MUST NOT be configurable |
 | Hash | SHA-256 |
@@ -145,7 +145,9 @@ Each side sends `hello` once, right after its `auth` verifies. A feature named i
 ### 6.3 Auth
 
 ```
-Auth = { "role": "client"|"device", "sig_ed25519": bstr, "sig_mldsa65": bstr }
+Auth    = { "role": "client"|"device", "sig_ed25519": bstr, "sig_mldsa65": bstr }   ; version 1, ML-DSA-65 signer
+Auth v2 = { "role": "client"|"device", "sig_ed25519": bstr,
+            "sig_pq": { "alg": tstr, "kid": tstr, "sig": bstr } }              ; any other signer
 signed bytes = "edgewire-auth" || role || sid || SHA256(grant bytes)
              || SHA256(signer's own certificate SPKI) || SHA256(peer's certificate SPKI)
              || ExportKeyingMaterial("edgewire auth", context = sid, length = 64)
@@ -157,6 +159,14 @@ re-issue). The verifier uses `client_pub` for role client and `device_pub` for
 role device, builds the message with its own and peer SPKI hashes swapped, and
 requires both signatures. The client sends `auth` first; the device verifies and
 answers. Failure closes with `AUTH_FAILED` (8). Vector: `vectors/auth.json`.
+
+The form follows the signer's key (`grant.md` section 1.3), not the grant
+version: an ML-DSA-65 key sends version 1 (also under a v5 grant), any other key
+sends version 2 with `sig_pq.alg` its algorithm and `sig_pq.kid` its KID. The
+verifier requires exactly the form of the key the grant names: `sig_mldsa65`
+for ML-DSA-65; for any other key `sig_pq` with matching `alg` and `kid` and no
+`sig_mldsa65`. The signed bytes are the same for both versions. Vectors:
+`vectors/identity_v2.json`.
 
 ### 6.4 `renew` and `notice`
 
@@ -374,7 +384,8 @@ ICEInfo   = { "ufrag": tstr, "pwd": tstr, "candidates": [tstr] }
 `services` is the device's current set restricted to the granted `targets` (so the
 issuer can verify protocols; informative for the client). `code` is a section 9.1
 code, 0 when `ok`. The device MUST refuse with `UNSUPPORTED` a grant version it does not
-implement (this includes every grant whose signed `v` is not 3), and MUST NOT reveal services that are not granted.
+implement (this includes every grant whose signed `v` is neither 3 nor 5; a
+device that predates v5 refuses v5 the same way), and MUST NOT reveal services that are not granted.
 
 A device MUST ignore a replayed `ew.open` for a `sid` it has already opened
 until that grant's `exp` passes.
@@ -427,11 +438,15 @@ is always emitted at close. Published at least every 60 s. Message id `<sid>:<se
 Signed by the device identity: `"admrl-edgewire-usage"` || deterministic CBOR of the
 record map without `sig` (keys `v sid org dev seq window_start window_end bytes
 final`, `bytes` always an array, items `{kind, dir, n}`); both signatures
-(`sig_ed25519`, `sig_mldsa65`). A verifier takes `org` from its own device
+(`sig_ed25519`, `sig_mldsa65`). A device whose identity key is not ML-DSA-65
+puts `sig_pq` (`{"alg", "kid", "sig"}`, `sig` standard base64, `grant.md`
+section 1.3) in `sig` instead of `sig_mldsa65`; `v` stays 2 and the signed
+bytes are unchanged. A verifier takes the device's key from its registry and
+requires the form that key calls for. Vector: `vectors/identity_v2.json`. A verifier takes `org` from its own device
 registry and MUST reject a record whose `v` is not 2 or that was signed under any
 other domain string (in particular `edgewire-usage-v1`, whose `n` was QUIC packet
-bytes). Vector: `vectors/usage.json`. The backend contract change that this record
-implies is listed in `DESIGN.md` section 12.2.
+bytes). Vector: `vectors/usage.json`. Verifying backends must adopt this record
+and domain string.
 
 ## 12. TURN REST credentials
 
